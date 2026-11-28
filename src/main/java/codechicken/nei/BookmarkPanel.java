@@ -1136,7 +1136,6 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
         return pullBookmarkItems(this.grid.createRecipeChainMath(groupId), shift);
     }
 
-    /** Fluid in one container of the stack, 0 if it is not a fluid container. */
     private static long fluidPerContainer(ItemStack stack) {
         final FluidStack fluid = StackInfo.isFluidContainer(stack) ? StackInfo.getFluid(stack) : null;
         return fluid != null ? fluid.amount : 0;
