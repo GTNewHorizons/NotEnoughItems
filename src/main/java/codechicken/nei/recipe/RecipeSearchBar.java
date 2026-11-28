@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
 
 import codechicken.lib.gui.GuiDraw;
+import codechicken.nei.Button;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.RecipeSearchField;
@@ -213,6 +214,14 @@ class RecipeSearchBar extends NavigationBar {
 
     public RecipeSearchField getSearchField() {
         return this.field;
+    }
+
+    public Button getToggle() {
+        return this.toggle;
+    }
+
+    public RestartableTask getFilterTask() {
+        return this.updateFilter;
     }
 
     public void updateFilter() {
