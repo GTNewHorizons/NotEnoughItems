@@ -53,7 +53,6 @@ import org.lwjgl.opengl.GL11;
 
 import com.google.common.collect.Iterables;
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
-import com.gtnewhorizon.gtnhlib.util.numberformatting.options.CompactOptions;
 
 import codechicken.lib.gui.GuiDraw;
 import codechicken.lib.inventory.InventoryRange;
@@ -156,18 +155,14 @@ public class NEIClientUtils extends NEIServerUtils {
         return getDecimalFormat().format(aNumber) + " L";
     }
 
-    /** Only loaded when GTNHLib is, since CompactOptions comes from it. */
-    private static final class FluidSlotAmountFormat {
-
-        private static final CompactOptions OPTIONS = new CompactOptions().setCompactThreshold(10_000)
-                .setDecimalPlaces(1).setRoundingMode(RoundingMode.DOWN);
-    }
-
-    /** The amount drawn over a slot. Fluids use GTNHLib's compact formatting when it's loaded and have no unit. */
+    /**
+     * The amount drawn over a slot. Fluids go through GTNHLib when it's loaded, so they match every other mod and only
+     * show a unit if GTNHLib's config says so.
+     */
     public static String formatSlotAmount(long amount, boolean isFluid) {
 
         if (isFluid && NEIModContainer.isGTNHLibLoaded()) {
-            return NumberFormatUtil.formatNumberCompact(amount, FluidSlotAmountFormat.OPTIONS);
+            return NumberFormatUtil.formatFluidSlotAmount(amount);
         }
 
         return amount < 10_000 ? String.valueOf(amount) : ReadableNumberConverter.INSTANCE.toWideReadableForm(amount);
