@@ -89,9 +89,11 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     private int lastPage = -1;
     private int catalystsVersion = -1;
+    private int optionsVersion = -1;
     private int scrollInset;
     private final GuiRecipeTabs recipeTabs;
     private final GuiRecipeCatalyst recipeCatalyst;
+    private final GuiRecipeOptions recipeOptions;
     private SearchRecipeHandler<H> handler;
     private HandlerInfo handlerInfo;
     private RecipePageManager handlerPages;
@@ -117,8 +119,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
         };
         this.recipeCatalyst = new GuiRecipeCatalyst();
+        this.recipeOptions = new GuiRecipeOptions(this);
 
         this.screen.addWidget(this.recipeCatalyst);
+        this.screen.addWidget(this.recipeOptions);
         this.screen.addWidget(this.container);
         // oversized recipes must not cover the navigation
         this.screen.addWidget(GuiRecipe.typeBar);
@@ -316,6 +320,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         if (this.handler == null) {
             setRecipePage(this.recipetype);
         } else {
+            this.recipeOptions.refresh();
             GuiRecipe.search.updateFilter();
         }
 
@@ -334,7 +339,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         GuiRecipe.typeBar.label = this.handler.original.getRecipeName().trim();
         GuiRecipe.search.setAvailable(this.handler.searchingAvailable());
         GuiRecipe.search.enabled = this.handlerPages.getNumPages() > 1;
-        GuiRecipe.search.setPages(this.handlerPages.getCurrentPageIndex() + 1, this.handlerPages.getNumPages());
+        // a page with every recipe filtered out still counts as one
+        GuiRecipe.search
+                .setPages(this.handlerPages.getCurrentPageIndex() + 1, Math.max(1, this.handlerPages.getNumPages()));
     }
 
     private void layoutWindow() {
@@ -359,11 +366,14 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
 
         this.recipeCatalyst.setAvailableHeight(this.ySize);
+        this.recipeOptions.setAvailableHeight(this.ySize);
 
         final int desiredWidth = this.handlerInfo.isAllowOverflowX()
                 ? Math.max(this.handlerInfo.getWindowWidth(), this.handlerPages.getMaxRecipeWidth())
                 : this.handlerInfo.getWindowWidth();
-        final int sideWidth = this.recipeCatalyst.isVisible() ? this.recipeCatalyst.w - 5 : 0;
+        final int sideWidth = Math.max(
+                this.recipeCatalyst.isVisible() ? this.recipeCatalyst.w - 5 : 0,
+                this.recipeOptions.isVisible() ? this.recipeOptions.w - 5 : 0);
 
         return Math.min(maxWidth - sideWidth * 2, Math.max(minWidth - scrollInset, desiredWidth));
     }
@@ -398,6 +408,12 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             this.lastPage = -1;
         }
 
+        if (this.optionsVersion != GuiRecipeOptions.getVersion()) {
+            applyRecipeOptions();
+        }
+
+        this.handler.updateOptions();
+
         if (this.handlerPages.rebuildPages() || this.lastPage != this.handlerPages.getCurrentPageIndex()) {
             this.lastPage = this.handlerPages.getCurrentPageIndex();
             updateNavigation();
@@ -427,6 +443,14 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
 
         this.container.update();
+    }
+
+    private void applyRecipeOptions() {
+        this.optionsVersion = GuiRecipeOptions.getVersion();
+        this.handler.applyOptions(
+                this.recipeOptions.getFilters(),
+                this.recipeOptions.getSorters(),
+                GuiRecipe.search::getRecipeFilter);
     }
 
     public static IRecipeFilter getRecipeListFilter() {
@@ -466,7 +490,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         this.handlerInfo = GuiRecipeTab.getHandlerInfo(this.handler.original);
         this.catalystsVersion = RecipeCatalysts.getVersion();
         this.recipeCatalyst.setCatalysts(RecipeCatalysts.getRecipeCatalysts(this.handler.original));
+        this.recipeOptions.refresh();
         GuiRecipe.search.reset();
+        applyRecipeOptions();
         this.handlerPages = new RecipePageManager(
                 this.handler,
                 this.handlerInfo,
@@ -547,10 +573,13 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
 
         setRecipePage(recipetype);
-        this.handlerPages.gotoRecipeIndex(Math.max(0, recipeIndex));
 
-        if (pinnedIngredients != null && recipeIndex >= 0) {
-            this.handlerPages.pinRecipe(recipeIndex, pinnedIngredients);
+        if (recipeIndex >= 0) {
+            this.handlerPages.gotoRecipeIndex(recipeIndex);
+
+            if (pinnedIngredients != null) {
+                this.handlerPages.pinRecipe(recipeIndex, pinnedIngredients);
+            }
         }
 
         return recipeIndex;
@@ -607,6 +636,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
 
         return null;
+    }
+
+    public HandlerInfo getHandlerInfo() {
+        return this.handlerInfo;
     }
 
     public String getHandlerName() {
@@ -785,6 +818,8 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     private void placeSidePanels() {
         this.recipeCatalyst.y = this.guiTop;
         this.recipeCatalyst.x = this.guiLeft - this.recipeCatalyst.w + 5;
+
+        this.recipeOptions.place(this.guiLeft + this.xSize - BORDER_PADDING, this.guiTop);
     }
 
     @Override
@@ -953,6 +988,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         // Because some of the handlers *cough avaritia* are oversized
 
         if (this.recipeCatalyst.isVisible() && this.recipeCatalyst.boundsOutside().intersects(rect)) {
+            return true;
+        }
+
+        if (this.recipeOptions.isVisible() && this.recipeOptions.bounds().intersects(rect)) {
             return true;
         }
 

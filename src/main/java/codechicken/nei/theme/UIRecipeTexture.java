@@ -1,5 +1,6 @@
 package codechicken.nei.theme;
 
+import codechicken.nei.ColorUtils;
 import codechicken.nei.drawable.Drawable;
 
 public final class UIRecipeTexture {
@@ -19,11 +20,16 @@ public final class UIRecipeTexture {
 
     private static final Drawable[] CATALYST = UISprite
             .frames("recipe/catalyst_tab", 23, 28, 2, new int[] { 6, 6, 0, 6 }, new int[] { 5, 5, 5, 5 });
+    private static final Drawable[] OPTIONS = UISprite
+            .frames("recipe/options_tab", 23, 28, 2, new int[] { 0, 6, 6, 6 }, new int[] { 5, 5, 5, 5 });
 
     public static final Drawable CATALYST_TAB = CATALYST[0];
     public static final Drawable CATALYST_TAB_JOINED = CATALYST[1];
     public static final Drawable CATALYST_SLOT = UISprite
             .of("recipe/catalyst_slot", 18, 18, UISprite.DEFAULT_SPACE, new int[] { 1, 1, 1, 1 });
+
+    public static final Drawable OPTIONS_TAB = OPTIONS[0];
+    public static final Drawable OPTIONS_TAB_JOINED = OPTIONS[1];
 
     public static final Drawable ICON_PREV = NAV[0];
     public static final Drawable ICON_NEXT = NAV[1];
@@ -33,11 +39,30 @@ public final class UIRecipeTexture {
 
     public static final Drawable ICON_FAVORITE = UISprite.of("recipe/icon_favorite", 12, 12);
 
+    public static final ButtonSkin BUTTON_FAVORITE_ACTIVE = UIWidgetTexture.BUTTON.withForeground(
+            ColorUtils.buttonIconFavoriteNormal,
+            ColorUtils.buttonIconFavoriteHover,
+            ColorUtils.buttonIconFavoriteActive,
+            ColorUtils.buttonIconFavoriteDisabled);
+    public static final ButtonSkin BUTTON_OVERLAY_ERROR = UIWidgetTexture.BUTTON.withForeground(
+            ColorUtils.buttonIconOverlayErrorNormal,
+            ColorUtils.buttonIconOverlayErrorHover,
+            ColorUtils.buttonIconOverlayErrorActive,
+            ColorUtils.buttonIconOverlayErrorDisabled);
+    public static final ButtonSkin BUTTON_OPTION = UIWidgetTexture.BUTTON.withForeground(
+            ColorUtils.buttonIconOptionNormal,
+            ColorUtils.buttonIconOptionHover,
+            ColorUtils.buttonIconOptionActive,
+            ColorUtils.buttonIconOptionDisabled);
+
     public static final Drawable ICON_OVERLAY = OVERLAY[0];
     public static final Drawable ICON_OVERLAY_FILL = OVERLAY[1];
 
     public static final Drawable ITEM_MISSING = ITEM_STATUS[0];
     public static final Drawable ITEM_PRESENT = ITEM_STATUS[1];
+
+    public static final Drawable SORT_FAVORITES = UISprite.of("recipe/sort_favorites", 16, 16);
+    public static final Drawable SORT_CRAFTABLE = UISprite.of("recipe/sort_craftable", 16, 16);
 
     private UIRecipeTexture() {}
 
