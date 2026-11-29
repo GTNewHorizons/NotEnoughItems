@@ -25,7 +25,6 @@ import codechicken.nei.recipe.Recipe.RecipeId;
 import codechicken.nei.recipe.Recipe.RecipeIngredient;
 import codechicken.nei.theme.ButtonSkin;
 import codechicken.nei.theme.UIRecipeTexture;
-import codechicken.nei.theme.UIWidgetTexture;
 import codechicken.nei.util.NEIMouseUtils;
 
 public class GuiFavoriteButton extends GuiRecipeButton {
@@ -86,7 +85,7 @@ public class GuiFavoriteButton extends GuiRecipeButton {
 
     @Override
     protected ButtonSkin getSkin() {
-        return isFavorite() ? UIWidgetTexture.BUTTON_FAVORITE : super.getSkin();
+        return isFavorite() ? UIRecipeTexture.BUTTON_FAVORITE_ACTIVE : super.getSkin();
     }
 
     @Override

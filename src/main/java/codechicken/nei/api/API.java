@@ -39,12 +39,16 @@ import codechicken.nei.item.FluidDrawer;
 import codechicken.nei.recipe.CatalystInfo;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiRecipe;
+import codechicken.nei.recipe.GuiRecipeOptions;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import codechicken.nei.recipe.ICraftingHandler;
 import codechicken.nei.recipe.IRecipeHandler;
+import codechicken.nei.recipe.IRecipeSorter;
 import codechicken.nei.recipe.IUsageHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeInfo;
+import codechicken.nei.recipe.RecipeOptionButton;
+import codechicken.nei.recipe.RecipeSorting;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.util.ItemStackFilterParser;
 
@@ -462,6 +466,14 @@ public class API {
 
     public static void removeRecipeCatalyst(ItemStack stack, String handlerID) {
         RecipeCatalysts.removeRecipeCatalyst(handlerID, stack);
+    }
+
+    public static void addRecipeOptionButton(RecipeOptionButton button) {
+        GuiRecipeOptions.registerButton(button);
+    }
+
+    public static void addRecipeSorter(IRecipeSorter sorter) {
+        RecipeSorting.register(sorter);
     }
 
     public static void registerBookmarkContainerHandler(Class<? extends GuiContainer> gui,
