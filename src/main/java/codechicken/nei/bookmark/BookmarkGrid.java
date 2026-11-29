@@ -127,11 +127,14 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         onItemsChanged();
     }
 
+    public RecipeId getCollapsibleRecipe(int groupId, RecipeId recipeId) {
+        return getGroup(groupId).crafting.recipeRelations.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(recipeId)).map(Map.Entry::getKey).findAny().orElse(recipeId);
+    }
+
     public void toggleCollapsedRecipe(int groupId, RecipeId recipeId) {
         final BookmarkGroup group = getGroup(groupId);
-        final RecipeId collapsedRecipeId = group.crafting.recipeRelations.entrySet().stream()
-                .filter(entry -> entry.getValue().contains(recipeId)).map(entry -> entry.getKey()).findAny()
-                .orElse(recipeId);
+        final RecipeId collapsedRecipeId = getCollapsibleRecipe(groupId, recipeId);
 
         group.toggleCollapsedRecipe(collapsedRecipeId);
 
