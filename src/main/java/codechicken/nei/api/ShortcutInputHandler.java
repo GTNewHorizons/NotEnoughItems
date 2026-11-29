@@ -146,7 +146,7 @@ public abstract class ShortcutInputHandler {
         }
 
         if (KeyManager.isKeyDown("recipe.recipe")) {
-            return GuiCraftingRecipe.openRecipeGui("item", stackover);
+            return openRecipes(stackover, mouse);
         }
 
         if (KeyManager.isKeyDown("recipe.usage")) {
@@ -183,7 +183,7 @@ public abstract class ShortcutInputHandler {
             final int button = Mouse.getEventButton();
 
             if (button == 0) {
-                return GuiCraftingRecipe.openRecipeGui("item", stackover.copy());
+                return openRecipes(stackover.copy(), GuiDraw.getMousePosition());
             } else if (button == 1) {
                 return GuiUsageRecipe.openRecipeGui("item", stackover.copy());
             }
@@ -371,6 +371,41 @@ public abstract class ShortcutInputHandler {
         return false;
     }
 
+    public static boolean openRecipes(ItemStack stackover, Point mouse) {
+        final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mouse.x, mouse.y);
+        final GuiRecipe<?> gui = GuiCraftingRecipe.createRecipeGui("item", true, stackover);
+
+        if (gui != null && slot != null && slot.getGroup().crafting != null) {
+            gui.bookmarkGroupId = slot.getGroupId();
+        }
+
+        return gui != null;
+    }
+
+    public static boolean saveRecipeInOpeningGroup(Recipe recipe) {
+        final GuiScreen target = getChainTarget(NEIClientUtils.mc().currentScreen);
+
+        if (target instanceof GuiCraftingTree tree) {
+            tree.addRecipe(recipe);
+        } else if (target instanceof GuiRecipe<?>gui) {
+            ItemPanels.bookmarkPanel.addRecipe(recipe, 1, gui.bookmarkGroupId);
+        }
+
+        return target != null;
+    }
+
+    public static GuiScreen getChainTarget(GuiScreen screen) {
+        if (!(screen instanceof GuiRecipe)) return null;
+
+        while (screen instanceof GuiRecipe<?>gui && gui.bookmarkGroupId == BookmarkGrid.DEFAULT_GROUP_ID) {
+            screen = gui.prevGui;
+        }
+
+        if (screen instanceof GuiCraftingTree) return screen;
+        return screen instanceof GuiRecipe<?>gui
+                && ItemPanels.bookmarkPanel.getGrid().getGroup(gui.bookmarkGroupId) != null ? screen : null;
+    }
+
     public static boolean saveRecipeInBookmark(ItemStack stackover, boolean saveIngredients, boolean saveStackSize,
             Point mousePos) {
 
@@ -380,15 +415,15 @@ public abstract class ShortcutInputHandler {
 
             // --- Case 1: saving a recipe (with ingredients) ---
             if (recipe != null && saveIngredients) {
+                final Recipe singleRecipe = Recipe.of(
+                        Arrays.asList(recipe.getResult(stackover)),
+                        recipe.getHandlerName(),
+                        recipe.getIngredients());
+                singleRecipe.setCustomRecipeId(recipe.getRecipeId());
 
                 // If the recipe is not already bookmarked, add it
-                if (!ItemPanels.bookmarkPanel.removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
-                    final Recipe singleRecipe = Recipe.of(
-                            Arrays.asList(recipe.getResult(stackover)),
-                            recipe.getHandlerName(),
-                            recipe.getIngredients());
-                    singleRecipe.setCustomRecipeId(recipe.getRecipeId());
-
+                if (!saveRecipeInOpeningGroup(singleRecipe) && !ItemPanels.bookmarkPanel
+                        .removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
                     ItemPanels.bookmarkPanel.addRecipe(
                             singleRecipe,
                             // Determine if stack size should be saved

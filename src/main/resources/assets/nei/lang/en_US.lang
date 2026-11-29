@@ -53,6 +53,7 @@ nei.bookmark.crafting_chain.needed=Required Crafts
 nei.bookmark.tree.title=Crafting Tree
 nei.bookmark.tree.empty=No crafting chain to display
 nei.bookmark.tree.overlay=Use for recipe tree
+nei.recipe.add_to_chain=Add to Crafting Chain
 nei.bookmark.tree.item.state.resolved=In inventory: %s
 nei.bookmark.tree.item.state.partial=Still needed: %s
 nei.bookmark.tree.item.state.craftable=Can be crafted

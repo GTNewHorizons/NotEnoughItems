@@ -846,7 +846,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                         NEIClientUtils.translate("bookmark.group.exclude_group"));
                 hotkeys.put(
                         NEIMouseUtils.getKeyName(NEIMouseUtils.MOUSE_BTN_LMB),
-                        NEIClientUtils.translate("bookmark.group.toggle_mode"));
+                        NEIClientUtils.translate("bookmark.group.toggle_collapse"));
                 hotkeys.put(
                         NEIMouseUtils.getKeyName(NEIMouseUtils.MOUSE_BTN_RMB),
                         NEIClientUtils.translate("bookmark.group.toggle_crafting_chain"));
@@ -856,10 +856,6 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                                 NEIClientUtils.SHIFT_HASH,
                                 NEIMouseUtils.MOUSE_BTN_LMB + NEIMouseUtils.MOUSE_DRAG),
                         NEIClientUtils.translate("bookmark.group.sorting"));
-
-                hotkeys.put(
-                        NEIClientUtils.getKeyName(NEIClientUtils.ALT_HASH, NEIMouseUtils.MOUSE_BTN_LMB),
-                        NEIClientUtils.translate("bookmark.group.toggle_collapse"));
             }
         }
 
@@ -1003,11 +999,8 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
             int groupId = rowIndex != -1 ? this.grid.getRowGroupId(rowIndex) : BookmarkGrid.DEFAULT_GROUP_ID;
 
             if (groupId != BookmarkGrid.DEFAULT_GROUP_ID) {
-                if (button == 0 && NEIClientUtils.altKey()) {
+                if (button == 0) {
                     this.grid.toggleCollapsedState(groupId);
-                    NEIClientUtils.playClickSound();
-                } else if (button == 0) {
-                    this.grid.toggleViewMode(groupId);
                     NEIClientUtils.playClickSound();
                 } else if (button == 1) {
                     this.grid.toggleCraftingMode(groupId);

@@ -49,6 +49,7 @@ import codechicken.nei.Widget;
 import codechicken.nei.api.IGuiContainerOverlay;
 import codechicken.nei.api.INEIGuiHandler;
 import codechicken.nei.api.ItemFilter;
+import codechicken.nei.api.ShortcutInputHandler;
 import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.bookmark.BookmarkGroup;
 import codechicken.nei.bookmark.BookmarkItem;
@@ -63,7 +64,6 @@ import codechicken.nei.guihook.IGuiHotkeyListener;
 import codechicken.nei.recipe.AcceptsFollowingTooltipLineHandler;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiOverlayButton;
-import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiRecipeButton.UpdateRecipeButtonsEvent;
 import codechicken.nei.recipe.GuiRecipeTab;
 import codechicken.nei.recipe.Recipe;
@@ -84,13 +84,9 @@ public class GuiCraftingTree extends GuiContainer implements INEIGuiHandler, IGu
 
         @SubscribeEvent
         public void updateRecipeButtons(UpdateRecipeButtonsEvent.Post event) {
-            GuiScreen screen = event.gui;
+            final GuiScreen target = ShortcutInputHandler.getChainTarget(event.gui);
 
-            while (screen instanceof GuiRecipe<?>recipeGui) {
-                screen = recipeGui.prevGui;
-            }
-
-            if (screen instanceof GuiCraftingTree treeGui) {
+            if (target instanceof GuiCraftingTree treeGui) {
                 for (int index = 0; index < event.buttonList.size(); index++) {
                     if (event.buttonList.get(index) instanceof GuiOverlayButton button) {
                         event.buttonList.set(
@@ -98,6 +94,8 @@ public class GuiCraftingTree extends GuiContainer implements INEIGuiHandler, IGu
                                 new TreeOverlayButton(treeGui, button.handlerRef, button.xPosition, button.yPosition));
                     }
                 }
+            } else if (target != null) {
+                event.buttonList.add(0, new TreeOverlayButton(null, event.handlerRef, 0, 0));
             }
 
         }
@@ -159,7 +157,7 @@ public class GuiCraftingTree extends GuiContainer implements INEIGuiHandler, IGu
         mc.displayGuiScreen(new GuiCraftingTree(mc.currentScreen, grid, groupId));
     }
 
-    protected void addRecipe(Recipe recipe) {
+    public void addRecipe(Recipe recipe) {
         final ItemTreeSlot replaceNode = this.uiState.replaceRecipeNode;
         this.uiState.replaceRecipeNode = null;
 

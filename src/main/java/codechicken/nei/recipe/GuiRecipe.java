@@ -43,6 +43,7 @@ import codechicken.nei.api.IRecipeFilter;
 import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter;
 import codechicken.nei.api.TaggedInventoryArea;
+import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.filter.AllMultiRecipeFilter;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.guihook.IContainerTooltipHandler;
@@ -78,6 +79,8 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     public GuiContainer firstGui;
     public GuiScreen firstGuiGeneral;
     public GuiScreen prevGui;
+    /** The crafting group the page was opened from with a bookmark, which recipes bookmarked on the page go into. */
+    public int bookmarkGroupId = BookmarkGrid.DEFAULT_GROUP_ID;
     private static final NavigationBar typeBar = new NavigationBar(
             () -> GuiRecipe.onCurrentScreen(GuiRecipe::openAllHandlers),
             () -> GuiRecipe.onCurrentScreen(GuiRecipe::prevType),

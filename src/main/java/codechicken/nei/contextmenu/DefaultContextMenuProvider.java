@@ -28,7 +28,6 @@ import codechicken.nei.bookmark.BookmarkPayload;
 import codechicken.nei.bookmark.BookmarksGridSlot;
 import codechicken.nei.bookmark.tree.GuiCraftingTree;
 import codechicken.nei.recipe.AutoCraftingManager;
-import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiFavoriteButton;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiUsageRecipe;
@@ -71,7 +70,7 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
         final boolean ownRecipe = context.recipe != null && context.recipe.source != HoveredRecipe.Source.OTHER;
         final BookmarkGrid grid = ItemPanels.bookmarkPanel.getGrid();
 
-        menu.add(entry("context.recipes", "recipe.recipe", 0, () -> GuiCraftingRecipe.openRecipeGui("item", stack)));
+        menu.add(entry("context.recipes", "recipe.recipe", 0, () -> ShortcutInputHandler.openRecipes(stack, mouse)));
         menu.add(entry("context.usages", "recipe.usage", 0, () -> GuiUsageRecipe.openRecipeGui("item", stack)));
         menu.addSeparator();
 
@@ -292,11 +291,13 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
         }
 
         menu.addSeparator();
-        menu.add(click("bookmark.group.toggle_mode", 0, 0, () -> grid.toggleViewMode(groupId)));
+        if (groupId == BookmarkGrid.DEFAULT_GROUP_ID) {
+            menu.add(click("bookmark.group.toggle_mode", 0, 0, () -> grid.toggleViewMode(groupId)));
+        }
         menu.add(
                 click(
                         grid.getGroup(groupId).collapsed ? "context.group.expand" : "context.group.collapse",
-                        ALT_HASH,
+                        groupId == BookmarkGrid.DEFAULT_GROUP_ID ? ALT_HASH : 0,
                         0,
                         () -> grid.toggleCollapsedState(groupId)));
         menu.add(
