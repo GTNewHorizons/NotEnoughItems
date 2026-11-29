@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -869,6 +870,52 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         results.put(totalRows, allItems);
 
         return results;
+    }
+
+    public static class RemovedGroup {
+
+        public final BookmarkGrid grid;
+        private final int groupId;
+        private final BookmarkGroup group;
+        private final Map<Integer, BookmarkItem> items = new LinkedHashMap<>();
+
+        private RemovedGroup(BookmarkGrid grid, int groupId) {
+            this.grid = grid;
+            this.groupId = groupId;
+            this.group = grid.groups.get(groupId);
+        }
+    }
+
+    public RemovedGroup removeGroupForUndo(int groupId) {
+        final RemovedGroup removed = new RemovedGroup(this, groupId);
+
+        for (int index = 0; index < this.bookmarkItems.size(); index++) {
+            if (this.bookmarkItems.get(index).groupId == groupId)
+                removed.items.put(index, this.bookmarkItems.get(index));
+        }
+
+        removeGroup(groupId);
+        return removed.items.isEmpty() ? null : removed;
+    }
+
+    public void restoreGroup(RemovedGroup removed) {
+        int groupId = removed.groupId;
+
+        if (groupId != DEFAULT_GROUP_ID) {
+            if (this.groups.containsKey(groupId)
+                    || this.bookmarkItems.stream().anyMatch(item -> item.groupId == removed.groupId)) {
+                groupId = getNextGroupId();
+            }
+            this.groups
+                    .put(groupId, removed.group != null ? removed.group : new BookmarkGroup(BookmarkViewMode.DEFAULT));
+        }
+
+        for (Map.Entry<Integer, BookmarkItem> entry : removed.items.entrySet()) {
+            entry.getValue().groupId = groupId;
+            this.bookmarkItems.add(Math.min(entry.getKey(), this.bookmarkItems.size()), entry.getValue());
+        }
+
+        onItemsChanged();
     }
 
     public void removeGroup(int groupId) {

@@ -40,8 +40,7 @@ public class RecipeChainMath {
     }
 
     private static final ItemStack ROOT_ITEM = new ItemStack(Blocks.fire);
-    private static final RecipeId ROOT_RECIPE_ID = RecipeId
-            .of(ROOT_ITEM, "recipe-autocrafting", Collections.emptyList());
+    static final RecipeId ROOT_RECIPE_ID = RecipeId.of(ROOT_ITEM, "recipe-autocrafting", Collections.emptyList());
 
     public final Map<RecipeId, Long> outputRecipes = new HashMap<>();
 

@@ -8,21 +8,28 @@ import static codechicken.nei.NEIClientUtils.translate;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.oredict.OreDictionary;
 
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
+
 import codechicken.nei.BookmarkContainerInfo;
 import codechicken.nei.FavoriteRecipes;
+import codechicken.nei.FindItCompat;
 import codechicken.nei.ItemPanels;
+import codechicken.nei.ItemStackAmount;
 import codechicken.nei.KeyManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.api.IContextMenuProvider;
 import codechicken.nei.api.ShortcutInputHandler;
 import codechicken.nei.bookmark.BookmarkGrid;
+import codechicken.nei.bookmark.BookmarkItem;
 import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
 import codechicken.nei.bookmark.BookmarkPayload;
 import codechicken.nei.bookmark.BookmarksGridSlot;
@@ -33,13 +40,17 @@ import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import codechicken.nei.recipe.HoveredRecipe;
 import codechicken.nei.recipe.Recipe;
+import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeHandlerRef;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.recipe.VoltageTierFilter;
+import codechicken.nei.recipe.chain.CraftingPlan;
 import codechicken.nei.recipe.chain.RecipeChainMath;
 import codechicken.nei.util.NEIMouseUtils;
 
 public class DefaultContextMenuProvider implements IContextMenuProvider {
+
+    private static final int MAX_FIND_ENTRIES = 20;
 
     @Override
     public void addEntries(ContextMenuContext context, ContextMenu menu) {
@@ -105,14 +116,18 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
         if (handler != null && NEIClientConfig.autocraftingEnabled()) {
             menu.add(
                     craft(
+                            context,
                             "context.craft",
                             SHIFT_HASH,
-                            () -> ShortcutInputHandler.createAutoCraftingMath(stack, true, mouse)));
+                            () -> ShortcutInputHandler.createAutoCraftingMath(stack, true, mouse),
+                            stack));
             menu.add(
                     craft(
+                            context,
                             "context.craft_missing",
                             SHIFT_HASH | CTRL_HASH,
-                            () -> ShortcutInputHandler.createAutoCraftingMath(stack, false, mouse)));
+                            () -> ShortcutInputHandler.createAutoCraftingMath(stack, false, mouse),
+                            stack));
         }
 
         if (handler != null && handler.canFillCraftingGrid(gui)) {
@@ -167,6 +182,13 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
 
         if (!(gui instanceof GuiRecipe) && NEIClientConfig.canCheatItem(stack) && NEIClientConfig.hasSMPCounterPart()) {
             menu.add(click("itempanel.infinite_item", CTRL_HASH, 0, () -> NEIClientUtils.giveInfiniteItem(stack)));
+        }
+
+        if (FindItCompat.isLoaded()) {
+            final String findKey = KeyManager.getKeyBinding("gui.xu_ping") != null ? "gui.xu_ping"
+                    : "gui.findit.find_item";
+            menu.addSeparator().add(entry("context.find_nearby", findKey, 0, () -> FindItCompat.findItem(stack)));
+            addFindMachineEntry(stack, handler, menu);
         }
 
         menu.addSeparator().add(ContextMenuEntry.submenu(translate("context.copy"), () -> {
@@ -271,6 +293,21 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
                 () -> ShortcutInputHandler.saveRecipeInBookmark(stack, saveIngredients, saveStackSize, mouse));
     }
 
+    protected void addFindMachineEntry(ItemStack stack, RecipeHandlerRef handler, ContextMenu menu) {
+        final List<ItemStack> machines = handler == null ? new ArrayList<>()
+                : RecipeCatalysts.getRecipeCatalysts(handler.handler).stream().map(catalyst -> catalyst.item)
+                        .filter(FindItCompat::canFindBlock).collect(Collectors.toList());
+
+        if (!machines.isEmpty()) {
+            menu.add(
+                    ContextMenuEntry.submenu(
+                            translate("context.find_machine"),
+                            () -> findEntries(machines, false, FindItCompat::findBlock)));
+        } else if (FindItCompat.canFindBlock(stack)) {
+            menu.add(entry("context.find_block", "gui.findit.find_block", 0, () -> FindItCompat.findBlock(stack)));
+        }
+    }
+
     /**
      * @param fromItem the entries are for the submenu of one of the group's bookmarks, which leaves out what the
      *                 bookmark's own entries already do and shows no keys, as they act on the bookmark
@@ -285,14 +322,18 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
             if (NEIClientConfig.autocraftingEnabled()) {
                 menu.add(
                         craft(
+                                context,
                                 "context.group.craft_all",
                                 SHIFT_HASH,
-                                () -> ShortcutInputHandler.createGroupCraftingMath(groupId, true)));
+                                () -> ShortcutInputHandler.createGroupCraftingMath(groupId, true),
+                                null));
                 menu.add(
                         craft(
+                                context,
                                 "context.group.craft_missing",
                                 SHIFT_HASH | CTRL_HASH,
-                                () -> ShortcutInputHandler.createGroupCraftingMath(groupId, false)));
+                                () -> ShortcutInputHandler.createGroupCraftingMath(groupId, false),
+                                null));
             }
             menu.add(
                     entry(
@@ -335,6 +376,13 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
                         1,
                         () -> grid.toggleCraftingMode(groupId)));
 
+        if (FindItCompat.isLoaded()) {
+            menu.addSeparator().add(
+                    ContextMenuEntry.submenu(
+                            translate("context.group.find_missing"),
+                            () -> findEntries(missingGroupItems(context.gui, groupId), true, FindItCompat::findItem)));
+        }
+
         menu.addSeparator();
 
         if (NEIClientConfig.hasSMPCounterPart()) {
@@ -357,8 +405,39 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
         return menu;
     }
 
-    protected static ContextMenuEntry craft(String label, int modifiers, Supplier<RecipeChainMath> math) {
-        return entry(label, "gui.craft_items", modifiers, () -> AutoCraftingManager.runProcessing(math.get()));
+    protected static List<ItemStack> missingGroupItems(GuiContainer gui, int groupId) {
+        final BookmarkGrid grid = ItemPanels.bookmarkPanel.getGrid();
+
+        if (grid.isCraftingMode(groupId)) {
+            return CraftingPlan.of(ShortcutInputHandler.createGroupCraftingMath(groupId, false), gui).missing.values();
+        }
+
+        final RecipeChainMath math = grid.createRecipeChainMath(groupId);
+        final List<ItemStack> missing = new ArrayList<>();
+
+        if (math != null) {
+            for (BookmarkItem item : AutoCraftingManager.prepareInitialItems(math, ItemStackAmount.of(gui))) {
+                missing.add(item.getItemStack(item.getAmount()));
+            }
+        }
+
+        return missing;
+    }
+
+    private static List<ContextMenuEntry> findEntries(List<ItemStack> stacks, boolean withAmount,
+            Consumer<ItemStack> find) {
+        return stacks.stream().limit(MAX_FIND_ENTRIES).map(stack -> {
+            final String label = withAmount ? CraftingPlan.formatStack(stack) : stack.getDisplayName();
+            return ContextMenuEntry.action(label, () -> find.accept(stack));
+        }).collect(Collectors.toList());
+    }
+
+    protected static ContextMenuEntry craft(ContextMenuContext context, String label, int modifiers,
+            Supplier<RecipeChainMath> math, ItemStack target) {
+        final Supplier<CraftingPlan> plan = Suppliers.memoize(() -> CraftingPlan.of(math.get(), context.gui));
+
+        return entry(label, "gui.craft_items", modifiers, () -> AutoCraftingManager.runProcessing(math.get(), target))
+                .tooltip(() -> plan.get().toTooltip()).highlight(() -> plan.get().missing.values());
     }
 
     protected static ContextMenuEntry entry(String label, String keyIdent, int modifiers, Runnable action) {

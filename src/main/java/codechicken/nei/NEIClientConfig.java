@@ -967,6 +967,7 @@ public class NEIClientConfig {
         API.addKeyBind("bookmark.chat_link", Keyboard.KEY_L);
         API.addKeyBind("bookmark.open_crafting_tree", Keyboard.KEY_T);
         API.addKeyBind("bookmark.hide", Keyboard.KEY_B);
+        API.addKeyBind("bookmark.undo_remove", Keyboard.KEY_Z);
 
         API.addKeyBind("itemzoom.toggle", Keyboard.KEY_Z);
         API.addKeyBind("itemzoom.hold", 0);

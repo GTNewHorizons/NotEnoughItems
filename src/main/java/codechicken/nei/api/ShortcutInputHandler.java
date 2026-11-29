@@ -273,7 +273,7 @@ public abstract class ShortcutInputHandler {
 
     private static boolean runAutoCrafting(ItemStack stackover, boolean ignoreInventory) {
         final RecipeChainMath math = createAutoCraftingMath(stackover, ignoreInventory, GuiDraw.getMousePosition());
-        if (math != null) AutoCraftingManager.runProcessing(math);
+        if (math != null) AutoCraftingManager.runProcessing(math, stackover);
         return math != null;
     }
 

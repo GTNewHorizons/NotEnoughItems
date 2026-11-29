@@ -1,6 +1,7 @@
 package codechicken.nei.recipe;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,12 +20,14 @@ import codechicken.nei.RestartableTask;
 import codechicken.nei.ServerSync;
 import codechicken.nei.bookmark.BookmarkItem;
 import codechicken.nei.recipe.Recipe.RecipeId;
+import codechicken.nei.recipe.chain.CraftingPlan;
 import codechicken.nei.recipe.chain.RecipeChainIterator;
 import codechicken.nei.recipe.chain.RecipeChainMath;
 
 public class AutoCraftingManager {
 
     private static RecipeChainMath math;
+    private static ItemStack target;
 
     private static final RestartableTask task = new RestartableTask("NEI Bookmark AutoCraft Processing") {
 
@@ -33,6 +36,7 @@ public class AutoCraftingManager {
             final GuiContainer guiContainer = NEIClientUtils.getGuiContainer();
             final ItemStack[] layout = snapshotLayout(guiContainer);
             final List<BookmarkItem> initialItems = prepareInitialItems(math, ItemStackAmount.of(guiContainer));
+            final Map<RecipeId, Long> crafted = new LinkedHashMap<>();
             boolean processed = false;
             boolean changed = false;
 
@@ -57,6 +61,7 @@ public class AutoCraftingManager {
 
                                 while (multiplier > 0 && !interrupted(guiContainer)
                                         && handler.craft(guiContainer, (int) Math.min(64, multiplier))) {
+                                    crafted.merge(entry.getKey(), Math.min(64, multiplier), Long::sum);
                                     multiplier -= 64;
                                 }
 
@@ -88,6 +93,9 @@ public class AutoCraftingManager {
                 NEIClientUtils.playClickSound();
             }
 
+            final CraftingPlan plan = interrupted(guiContainer) ? null : CraftingPlan.analyze(math, guiContainer);
+            AutoCraftingReport.post(crafted, plan, AutoCraftingManager.target);
+
         }
 
         @Override
@@ -100,27 +108,32 @@ public class AutoCraftingManager {
             return interrupted() || guiContainer != NEIClientUtils.getGuiContainer();
         }
 
-        private List<BookmarkItem> prepareInitialItems(RecipeChainMath math, ItemStackAmount inventory) {
-            final List<BookmarkItem> initialItems = new ArrayList<>();
-
-            for (BookmarkItem item : math.initialItems) {
-                final long invStackSize = inventory.getOrDefault(item.itemStack, 0L);
-                final long amount = Math.max(0, item.getAmount() - invStackSize * item.fluidCellAmount);
-                if (amount > 0) {
-                    initialItems.add(item.copyWithAmount(amount));
-                }
-            }
-
-            return initialItems;
-        }
-
     };
 
     private AutoCraftingManager() {}
 
+    public static List<BookmarkItem> prepareInitialItems(RecipeChainMath math, ItemStackAmount inventory) {
+        final List<BookmarkItem> initialItems = new ArrayList<>();
+
+        for (BookmarkItem item : math.initialItems) {
+            final long invStackSize = inventory.getOrDefault(item.itemStack, 0L);
+            final long amount = Math.max(0, item.getAmount() - invStackSize * item.fluidCellAmount);
+            if (amount > 0) {
+                initialItems.add(item.copyWithAmount(amount));
+            }
+        }
+
+        return initialItems;
+    }
+
     public static void runProcessing(RecipeChainMath math) {
+        runProcessing(math, null);
+    }
+
+    public static void runProcessing(RecipeChainMath math, ItemStack target) {
         task.stop();
         AutoCraftingManager.math = math;
+        AutoCraftingManager.target = target != null ? target.copy() : null;
 
         if (AutoCraftingManager.math != null) {
 

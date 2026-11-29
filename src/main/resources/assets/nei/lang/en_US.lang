@@ -815,6 +815,7 @@ nei.presets.mode.group.char=G
 nei.itemzoom.toggle=Use %s to toggle Item Zoom
 
 nei.options.keys.gui.context_menu=Open Context Menu (Alt +)
+nei.options.keys.bookmark.undo_remove=Restore Removed Bookmark Group (Ctrl +)
 
 nei.context.empty=Nothing here
 nei.context.recipes=Show Recipes
@@ -830,6 +831,9 @@ nei.context.bookmark_recipe_count=Bookmark with Recipe & Count
 nei.context.remove_bookmark=Remove Bookmark
 nei.context.remove_recipe=Remove Recipe
 nei.context.pull_items=Pull Items
+nei.context.find_nearby=Find Nearby
+nei.context.find_machine=Find Machine
+nei.context.find_block=Find Placed Block
 nei.context.copy=Copy
 nei.context.copy_name=Copy Name
 nei.context.copy_id=Copy ID
@@ -842,6 +846,7 @@ nei.context.group.craft_missing=Craft Missing
 nei.context.group.crafting_tree=Crafting Tree
 nei.context.group.pull_items=Pull All Items
 nei.context.group.pull_missing=Pull Missing Items
+nei.context.group.find_missing=Find Missing Items Nearby
 nei.context.group.chat_link=Send Group to Chat
 nei.context.group.remove=Remove Group
 nei.context.group.collapse=Collapse Group
@@ -851,6 +856,15 @@ nei.context.group.chain_off=Turn Off Crafting Chain
 nei.context.recipe.collapse=Collapse Recipe
 nei.context.recipe.expand=Expand Recipe
 
+nei.autocraft.preview.will_craft=Will craft:
+nei.autocraft.preview.missing=Missing:
+nei.autocraft.preview.nothing_missing=Nothing missing
+nei.autocraft.preview.more=...and %s more
+nei.autocraft.report.done=Autocrafting finished
+nei.autocraft.report.incomplete=Autocrafting stopped, items are missing
+nei.autocraft.report.interrupted=Autocrafting was interrupted
+nei.autocraft.report.crafted=Crafted:
+nei.autocraft.report.missing=Missing:
 
 nei.context.voltage=Voltage Cap
 nei.context.voltage.hide=Hide Recipes Above Cap

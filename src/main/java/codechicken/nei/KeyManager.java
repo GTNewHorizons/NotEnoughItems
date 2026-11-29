@@ -82,6 +82,11 @@ public class KeyManager {
             return false;
         }
 
+        return isRawKeyDown(keyCode) && isModifierActive(binding);
+    }
+
+    private static boolean isRawKeyDown(int keyCode) {
+
         if (currentEvent != NO_INPUT_EVENT) {
             return keyCode == currentEvent;
         }
@@ -156,6 +161,8 @@ public class KeyManager {
             return true;
         }
 
+        modifierMask |= getModifierHash(getKeyBinding(ident));
+
         return ((modifierMask & NEIKeyboardUtils.CTRL_HASH) != 0) == NEIClientUtils.controlKey()
                 && ((modifierMask & NEIKeyboardUtils.SHIFT_HASH) != 0) == NEIClientUtils.shiftKey()
                 && ((modifierMask & NEIKeyboardUtils.ALT_HASH) != 0) == NEIClientUtils.altKey();
@@ -167,13 +174,14 @@ public class KeyManager {
 
     public static String getKeyName(String ident, int meta) {
         final int keyCode = getKeyCode(ident);
-        return keyCode == Keyboard.KEY_NONE ? null : NEIKeyboardUtils.getKeyName(keyCode, meta);
+        return keyCode == Keyboard.KEY_NONE ? null
+                : NEIKeyboardUtils.getKeyName(keyCode, meta | getModifierHash(getKeyBinding(ident)));
     }
 
     public static String getKeyName(String ident, int meta, int mouseBind) {
         final int keyCode = getKeyCode(ident);
         return keyCode == Keyboard.KEY_NONE && mouseBind == NEIMouseUtils.MOUSE_BTN_NONE ? null
-                : getKeyName(keyCode, meta, mouseBind);
+                : getKeyName(keyCode, meta | getModifierHash(getKeyBinding(ident)), mouseBind);
     }
 
     public static String getKeyName(int keyBind, int mouseBind) {
@@ -195,6 +203,33 @@ public class KeyManager {
         }
 
         return keyText.toString();
+    }
+
+    private static int getModifierHash(KeyBinding binding) {
+        return binding != null && NEIModContainer.isControllingLoaded() ? ControllingCompat.getModifierHash(binding)
+                : 0;
+    }
+
+    /**
+     * Controlling's rule for key presses: a binding with a modifier needs it held, and a binding without one gives way
+     * to another binding on the same key whose modifier is held.
+     */
+    private static boolean isModifierActive(KeyBinding binding) {
+        if (!NEIModContainer.isControllingLoaded()) return true;
+
+        final int held = (NEIClientUtils.controlKey() ? NEIKeyboardUtils.CTRL_HASH : 0)
+                | (NEIClientUtils.shiftKey() ? NEIKeyboardUtils.SHIFT_HASH : 0)
+                | (NEIClientUtils.altKey() ? NEIKeyboardUtils.ALT_HASH : 0);
+        final int required = getModifierHash(binding);
+
+        if (required != 0) return (held & required) == required;
+
+        for (KeyBinding other : Minecraft.getMinecraft().gameSettings.keyBindings) {
+            final int modifier = other.getKeyCode() == binding.getKeyCode() ? getModifierHash(other) : 0;
+            if (modifier != 0 && (held & modifier) == modifier) return false;
+        }
+
+        return true;
     }
 
     public static boolean isPressed(String ident) {

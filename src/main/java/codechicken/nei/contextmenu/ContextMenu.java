@@ -110,6 +110,11 @@ public class ContextMenu {
         return -1;
     }
 
+    ContextMenu hoveredMenu() {
+        final ContextMenu inner = this.child != null ? this.child.hoveredMenu() : null;
+        return inner != null ? inner : this.hovered >= 0 ? this : null;
+    }
+
     void updateHover(int mx, int my) {
         if (this.child != null && this.child.menuAt(mx, my) != null) {
             this.child.updateHover(mx, my);

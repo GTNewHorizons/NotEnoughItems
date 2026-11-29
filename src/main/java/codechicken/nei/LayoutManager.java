@@ -244,6 +244,14 @@ public class LayoutManager implements IContainerInputHandler, IContainerTooltipH
             return true;
         }
 
+        // before next_tooltip, which uses the same key by default and always consumes it
+        if (isEnabled() && !isHidden()
+                && inputFocused == null
+                && KeyManager.isHashDown("bookmark.undo_remove", NEIClientUtils.CTRL_HASH)
+                && bookmarkPanel.undoRemoveGroup()) {
+            return true;
+        }
+
         if (KeyManager.isKeyDown("gui.next_tooltip") && GuiContainerManager.incrementTooltipPage()) {
             return true;
         }

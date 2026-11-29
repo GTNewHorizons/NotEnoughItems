@@ -1,7 +1,10 @@
 package codechicken.nei.contextmenu;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
+
+import net.minecraft.item.ItemStack;
 
 public class ContextMenuEntry {
 
@@ -9,6 +12,8 @@ public class ContextMenuEntry {
     final Runnable action;
     final Supplier<List<ContextMenuEntry>> submenu;
     String hint;
+    Supplier<List<String>> tooltip;
+    Supplier<Collection<ItemStack>> highlight;
 
     private ContextMenuEntry(String label, Runnable action, Supplier<List<ContextMenuEntry>> submenu) {
         this.label = label;
@@ -30,6 +35,16 @@ public class ContextMenuEntry {
 
     public ContextMenuEntry hint(String hint) {
         this.hint = hint;
+        return this;
+    }
+
+    public ContextMenuEntry tooltip(Supplier<List<String>> tooltip) {
+        this.tooltip = tooltip;
+        return this;
+    }
+
+    public ContextMenuEntry highlight(Supplier<Collection<ItemStack>> stacks) {
+        this.highlight = stacks;
         return this;
     }
 

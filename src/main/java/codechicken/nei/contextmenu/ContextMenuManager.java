@@ -2,6 +2,7 @@ package codechicken.nei.contextmenu;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,11 +15,13 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import codechicken.lib.gui.GuiDraw;
+import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.KeyManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.api.IContextMenuProvider;
+import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.bookmark.BookmarksGridSlot;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.guihook.IContainerDrawHandler;
@@ -150,6 +153,8 @@ public final class ContextMenuManager
         if (!isOpenFor(gui)) return;
 
         this.menu.updateHover(mousex, mousey);
+        final ContextMenu active = this.menu.hoveredMenu();
+        final ContextMenuEntry hovered = active != null ? active.entries.get(active.hovered) : null;
 
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
         GL11.glTranslatef(0, 0, 300);
@@ -158,10 +163,39 @@ public final class ContextMenuManager
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glColor4f(1, 1, 1, 1);
 
-        this.menu.draw();
+        try {
+            if (hovered != null && hovered.highlight != null) drawHighlights(hovered.highlight.get());
+            this.menu.draw();
+
+            if (hovered != null && hovered.tooltip != null && hovered.submenu == null) {
+                final List<String> tooltip = new ArrayList<>(hovered.tooltip.get());
+                final int y = active.rowY(active.hovered) + 8;
+                if (!tooltip.isEmpty()) {
+                    GuiContainerManager.drawPagedTooltip(GuiDraw.fontRenderer, active.x + active.w + 4, y, tooltip);
+                }
+            }
+        } catch (Exception e) {
+            NEIClientUtils.reportErrorBuffered(e, errors, hovered != null ? hovered.label : "context menu");
+        }
 
         GL11.glTranslatef(0, 0, -300);
         GL11.glPopAttrib();
+    }
+
+    private static void drawHighlights(Collection<ItemStack> stacks) {
+        if (!NEIClientConfig.isEnabled() || NEIClientConfig.isHidden() || NEIClientConfig.isBookmarkPanelHidden()) {
+            return;
+        }
+
+        final BookmarkGrid grid = ItemPanels.bookmarkPanel.getGrid();
+
+        for (BookmarksGridSlot slot : grid.getMask()) {
+            if (slot.item != null && stacks.stream()
+                    .anyMatch(stack -> NEIClientUtils.areStacksSameTypeCraftingWithNBT(stack, slot.item))) {
+                final Rectangle4i rect = grid.getSlotRect(slot.slotIndex);
+                GuiDraw.drawRect(rect.x, rect.y, rect.w, rect.h, 0x80FF2020);
+            }
+        }
     }
 
     @Override
