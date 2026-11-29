@@ -33,16 +33,19 @@ public final class HoveredRecipe {
     }
 
     public static HoveredRecipe of(GuiScreen gui, ItemStack stackover) {
+        return of(gui, stackover, GuiDraw.getMousePosition());
+    }
+
+    public static HoveredRecipe of(GuiScreen gui, ItemStack stackover, Point mouseover) {
 
         if (gui instanceof GuiRecipe<?>guiRecipe) {
-            final Recipe focusedRecipe = guiRecipe.getFocusedRecipe();
+            final Recipe focusedRecipe = guiRecipe.getFocusedRecipe(mouseover.x, mouseover.y);
 
             if (focusedRecipe != null) {
                 return new HoveredRecipe(focusedRecipe.getRecipeId(), Source.RECIPE_GUI, false);
             }
         }
 
-        final Point mouseover = GuiDraw.getMousePosition();
         final BookmarksGridSlot bookmarkSlot = ItemPanels.bookmarkPanel.getSlotMouseOver(mouseover.x, mouseover.y);
 
         if (bookmarkSlot != null) {

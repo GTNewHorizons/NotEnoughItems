@@ -56,6 +56,7 @@ import codechicken.nei.config.OptionToggleButton;
 import codechicken.nei.config.OptionToggleButtonBoubs;
 import codechicken.nei.config.OptionUtilities;
 import codechicken.nei.config.preset.GuiPresetList;
+import codechicken.nei.contextmenu.ContextMenuManager;
 import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.moboverlay.MobOverlayStyle;
@@ -64,6 +65,7 @@ import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.util.ItemUntranslator;
+import codechicken.nei.util.NEIMouseUtils;
 import codechicken.obfuscator.ObfuscationRun;
 
 public class NEIClientConfig {
@@ -926,6 +928,7 @@ public class NEIClientConfig {
         API.addKeyBind("gui.search", Keyboard.KEY_F);
         API.addKeyBind("gui.overlay", Keyboard.KEY_S);
         API.addKeyBind("gui.craft_items", Keyboard.KEY_C);
+        API.addKeyBind("gui.context_menu", NEIMouseUtils.MOUSE_BTN_RMB - 100);
         API.addKeyBind("gui.getprevioussearch", Keyboard.KEY_UP);
         API.addKeyBind("gui.getnextsearch", Keyboard.KEY_DOWN);
         API.addKeyBind("gui.next_tooltip", Keyboard.KEY_Z);
@@ -1072,6 +1075,7 @@ public class NEIClientConfig {
             NEIController.load();
             BookmarkContainerInfo.load();
             InformationHandler.load();
+            ContextMenuManager.load();
             mainNEIConfigLoaded = true;
 
             new Thread("NEI Plugin Loader") {

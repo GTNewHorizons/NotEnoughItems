@@ -113,18 +113,8 @@ public abstract class ShortcutInputHandler {
 
                 if (NEIClientConfig.autocraftingEnabled() && KeyManager.isKeyDown("gui.craft_items")
                         && NEIClientUtils.shiftKey()
-                        && ItemPanels.bookmarkPanel.getGrid().isCraftingMode(groupId)) {
-                    final RecipeChainMath math = ItemPanels.bookmarkPanel.getGrid().createRecipeChainMath(groupId);
-
-                    if (math != null) {
-
-                        if (!NEIClientUtils.controlKey()) {
-                            autocraftingIgnoreInventory(math);
-                        }
-
-                        AutoCraftingManager.runProcessing(math);
-                        return true;
-                    }
+                        && craftBookmarkGroup(groupId, !NEIClientUtils.controlKey())) {
+                    return true;
                 }
 
             }
@@ -133,6 +123,7 @@ public abstract class ShortcutInputHandler {
         }
 
         stackover = stackover.copy();
+        final Point mouse = GuiDraw.getMousePosition();
 
         if (KeyManager.isKeyDown("gui.overlay")) {
             return openOverlayRecipe(stackover);
@@ -151,11 +142,11 @@ public abstract class ShortcutInputHandler {
         }
 
         if (KeyManager.isKeyDown("bookmark.chat_link") && NEIClientUtils.controlKey()) {
-            return sendRecipeInChatLink(stackover, NEIClientUtils.shiftKey());
+            return sendRecipeInChatLink(stackover, NEIClientUtils.shiftKey(), mouse);
         }
 
         if (KeyManager.isKeyDown("recipe.recipe")) {
-            return GuiCraftingRecipe.openRecipeGui("item", stackover);
+            return openRecipes(stackover, mouse);
         }
 
         if (KeyManager.isKeyDown("recipe.usage")) {
@@ -163,15 +154,15 @@ public abstract class ShortcutInputHandler {
         }
 
         if (KeyManager.isHashDown("bookmark.favorite", NEIClientUtils.SHIFT_HASH)) {
-            return saveFavoriteTree(stackover);
+            return saveFavoriteTree(stackover, mouse);
         }
 
         if (KeyManager.isKeyDown("bookmark.add")) {
-            return saveRecipeInBookmark(stackover, NEIClientUtils.shiftKey(), NEIClientUtils.controlKey());
+            return saveRecipeInBookmark(stackover, NEIClientUtils.shiftKey(), NEIClientUtils.controlKey(), mouse);
         }
 
         if (KeyManager.isKeyDown("bookmark.pull_items")) {
-            return pullRecipeItems(stackover, NEIClientUtils.shiftKey());
+            return pullRecipeItems(stackover, NEIClientUtils.shiftKey(), mouse);
         }
 
         if (NEIClientConfig.autocraftingEnabled() && KeyManager.isKeyDown("gui.craft_items")
@@ -192,7 +183,7 @@ public abstract class ShortcutInputHandler {
             final int button = Mouse.getEventButton();
 
             if (button == 0) {
-                return GuiCraftingRecipe.openRecipeGui("item", stackover.copy());
+                return openRecipes(stackover.copy(), GuiDraw.getMousePosition());
             } else if (button == 1) {
                 return GuiUsageRecipe.openRecipeGui("item", stackover.copy());
             }
@@ -201,12 +192,12 @@ public abstract class ShortcutInputHandler {
         return false;
     }
 
-    private static boolean copyItemStackName(ItemStack stackover) {
+    public static boolean copyItemStackName(ItemStack stackover) {
         GuiScreen.setClipboardString(SearchField.getEscapedSearchText(stackover));
         return true;
     }
 
-    private static boolean copyItemStackID(ItemStack stackover) {
+    public static boolean copyItemStackID(ItemStack stackover) {
         if (stackover == null || stackover.getItem() == null) return false;
 
         String clipboard;
@@ -229,8 +220,7 @@ public abstract class ShortcutInputHandler {
         return true;
     }
 
-    private static boolean sendRecipeInChatLink(ItemStack stackover, boolean saveIngredients) {
-        final Point mousePos = GuiDraw.getMousePosition();
+    public static boolean sendRecipeInChatLink(ItemStack stackover, boolean saveIngredients, Point mousePos) {
         final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mousePos.x, mousePos.y);
 
         if (slot != null && saveIngredients && slot.getType() == BookmarkItemType.RESULT) {
@@ -263,7 +253,7 @@ public abstract class ShortcutInputHandler {
         return true;
     }
 
-    private static boolean copyItemStackOreDictionary(ItemStack stackover) {
+    public static boolean copyItemStackOreDictionary(ItemStack stackover) {
         StringBuilder builder = new StringBuilder();
 
         for (int id : OreDictionary.getOreIDs(stackover)) {
@@ -282,10 +272,31 @@ public abstract class ShortcutInputHandler {
     }
 
     private static boolean runAutoCrafting(ItemStack stackover, boolean ignoreInventory) {
-        final RecipeId recipeId = GuiCraftingRecipe.getRecipeId(NEIClientUtils.getGuiContainer(), stackover);
+        final RecipeChainMath math = createAutoCraftingMath(stackover, ignoreInventory, GuiDraw.getMousePosition());
+        if (math != null) AutoCraftingManager.runProcessing(math);
+        return math != null;
+    }
+
+    private static boolean craftBookmarkGroup(int groupId, boolean ignoreInventory) {
+        final RecipeChainMath math = createGroupCraftingMath(groupId, ignoreInventory);
+        if (math != null) AutoCraftingManager.runProcessing(math);
+        return math != null;
+    }
+
+    public static RecipeChainMath createGroupCraftingMath(int groupId, boolean ignoreInventory) {
+        final RecipeChainMath math = ItemPanels.bookmarkPanel.getGrid().isCraftingMode(groupId)
+                ? ItemPanels.bookmarkPanel.getGrid().createRecipeChainMath(groupId)
+                : null;
+        if (math != null && ignoreInventory) autocraftingIgnoreInventory(math);
+        return math;
+    }
+
+    public static RecipeChainMath createAutoCraftingMath(ItemStack stackover, boolean ignoreInventory,
+            Point mouseover) {
+        final HoveredRecipe hovered = HoveredRecipe.of(NEIClientUtils.getGuiContainer(), stackover, mouseover);
+        final RecipeId recipeId = hovered != null ? hovered.recipeId : null;
 
         if (recipeId != null) {
-            final Point mouseover = GuiDraw.getMousePosition();
             final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mouseover.x, mouseover.y);
             RecipeChainMath math = null;
 
@@ -308,18 +319,11 @@ public abstract class ShortcutInputHandler {
 
             }
 
-            if (math != null) {
-
-                if (ignoreInventory) {
-                    autocraftingIgnoreInventory(math);
-                }
-
-                AutoCraftingManager.runProcessing(math);
-                return true;
-            }
+            if (math != null && ignoreInventory) autocraftingIgnoreInventory(math);
+            return math;
         }
 
-        return false;
+        return null;
     }
 
     private static boolean openOverlayRecipe(ItemStack stackover) {
@@ -351,16 +355,14 @@ public abstract class ShortcutInputHandler {
         return false;
     }
 
-    private static boolean saveFavoriteTree(ItemStack stackover) {
-        final Point mouse = GuiDraw.getMousePosition();
+    public static boolean saveFavoriteTree(ItemStack stackover, Point mouse) {
 
         if (ItemPanels.itemPanel.contains(mouse.x, mouse.y)
                 || ItemPanels.itemPanel.historyPanel.contains(mouse.x, mouse.y)) {
             final RecipeHandlerRef handlerRef = RecipeHandlerRef.of(FavoriteRecipes.getFavorite(stackover));
 
             if (handlerRef != null) {
-                final GuiFavoriteButton button = new GuiFavoriteButton(handlerRef, 0, 0);
-                button.saveRecipeInBookmark();
+                GuiFavoriteButton.saveRecipeInBookmark(Recipe.of(handlerRef));
             }
 
             return true;
@@ -369,8 +371,43 @@ public abstract class ShortcutInputHandler {
         return false;
     }
 
-    private static boolean saveRecipeInBookmark(ItemStack stackover, boolean saveIngredients, boolean saveStackSize) {
-        final Point mousePos = GuiDraw.getMousePosition();
+    public static boolean openRecipes(ItemStack stackover, Point mouse) {
+        final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mouse.x, mouse.y);
+        final GuiRecipe<?> gui = GuiCraftingRecipe.createRecipeGui("item", true, stackover);
+
+        if (gui != null && slot != null && slot.getGroup().crafting != null) {
+            gui.bookmarkGroupId = slot.getGroupId();
+        }
+
+        return gui != null;
+    }
+
+    public static boolean saveRecipeInOpeningGroup(Recipe recipe) {
+        final GuiScreen target = getChainTarget(NEIClientUtils.mc().currentScreen);
+
+        if (target instanceof GuiCraftingTree tree) {
+            tree.addRecipe(recipe);
+        } else if (target instanceof GuiRecipe<?>gui) {
+            ItemPanels.bookmarkPanel.addRecipe(recipe, 1, gui.bookmarkGroupId);
+        }
+
+        return target != null;
+    }
+
+    public static GuiScreen getChainTarget(GuiScreen screen) {
+        if (!(screen instanceof GuiRecipe)) return null;
+
+        while (screen instanceof GuiRecipe<?>gui && gui.bookmarkGroupId == BookmarkGrid.DEFAULT_GROUP_ID) {
+            screen = gui.prevGui;
+        }
+
+        if (screen instanceof GuiCraftingTree) return screen;
+        return screen instanceof GuiRecipe<?>gui
+                && ItemPanels.bookmarkPanel.getGrid().getGroup(gui.bookmarkGroupId) != null ? screen : null;
+    }
+
+    public static boolean saveRecipeInBookmark(ItemStack stackover, boolean saveIngredients, boolean saveStackSize,
+            Point mousePos) {
 
         // If no slot was removed from the bookmark panel on click:
         if (!ItemPanels.bookmarkPanel.removeSlot(mousePos.x, mousePos.y, saveIngredients)) {
@@ -378,15 +415,15 @@ public abstract class ShortcutInputHandler {
 
             // --- Case 1: saving a recipe (with ingredients) ---
             if (recipe != null && saveIngredients) {
+                final Recipe singleRecipe = Recipe.of(
+                        Arrays.asList(recipe.getResult(stackover)),
+                        recipe.getHandlerName(),
+                        recipe.getIngredients());
+                singleRecipe.setCustomRecipeId(recipe.getRecipeId());
 
                 // If the recipe is not already bookmarked, add it
-                if (!ItemPanels.bookmarkPanel.removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
-                    final Recipe singleRecipe = Recipe.of(
-                            Arrays.asList(recipe.getResult(stackover)),
-                            recipe.getHandlerName(),
-                            recipe.getIngredients());
-                    singleRecipe.setCustomRecipeId(recipe.getRecipeId());
-
+                if (!saveRecipeInOpeningGroup(singleRecipe) && !ItemPanels.bookmarkPanel
+                        .removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
                     ItemPanels.bookmarkPanel.addRecipe(
                             singleRecipe,
                             // Determine if stack size should be saved
@@ -434,7 +471,7 @@ public abstract class ShortcutInputHandler {
         final GuiContainer gui = NEIClientUtils.getGuiContainer();
 
         if (gui instanceof GuiRecipe<?>guiRecipe) {
-            final Recipe focusedRecipe = guiRecipe.getFocusedRecipe();
+            final Recipe focusedRecipe = guiRecipe.getFocusedRecipe(mousex, mousey);
 
             if (focusedRecipe != null) {
                 return focusedRecipe;
@@ -445,7 +482,7 @@ public abstract class ShortcutInputHandler {
             return null;
         }
 
-        final HoveredRecipe hovered = HoveredRecipe.of(gui, stackover);
+        final HoveredRecipe hovered = HoveredRecipe.of(gui, stackover, new Point(mousex, mousey));
 
         if (hovered == null || hovered.source != HoveredRecipe.Source.ITEM_PANEL) {
             return null;
@@ -468,8 +505,7 @@ public abstract class ShortcutInputHandler {
         return recipe;
     }
 
-    private static boolean pullRecipeItems(ItemStack stackover, boolean shift) {
-        final Point mousePos = GuiDraw.getMousePosition();
+    public static boolean pullRecipeItems(ItemStack stackover, boolean shift, Point mousePos) {
 
         if (ItemPanels.bookmarkPanel.contains(mousePos.x, mousePos.y)) {
             stackover = ItemPanels.bookmarkPanel.getStackMouseOverWithQuantity(mousePos.x, mousePos.y);

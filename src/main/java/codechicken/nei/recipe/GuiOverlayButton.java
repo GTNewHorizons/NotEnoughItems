@@ -17,6 +17,7 @@ import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.api.IOverlayHandler;
+import codechicken.nei.api.ShortcutInputHandler;
 import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.bookmark.BookmarkPayload;
 import codechicken.nei.drawable.Drawable;
@@ -340,7 +341,8 @@ public class GuiOverlayButton extends GuiRecipeButton {
     public void saveRecipeInBookmark() {
         final Recipe recipe = getRecipe();
 
-        if (!ItemPanels.bookmarkPanel.removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
+        if (!ShortcutInputHandler.saveRecipeInOpeningGroup(recipe)
+                && !ItemPanels.bookmarkPanel.removeRecipe(recipe.getRecipeId(), BookmarkGrid.DEFAULT_GROUP_ID)) {
             ItemPanels.bookmarkPanel.addRecipe(
                     recipe,
                     NEIClientUtils.controlKey()

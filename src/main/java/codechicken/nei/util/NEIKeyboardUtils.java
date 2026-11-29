@@ -80,7 +80,7 @@ public class NEIKeyboardUtils {
     }
 
     public static int unhash(int keyBind) {
-        return keyBind & ~(CTRL_HASH | SHIFT_HASH | ALT_HASH);
+        return keyBind < 0 ? keyBind : keyBind & ~(CTRL_HASH | SHIFT_HASH | ALT_HASH);
     }
 
 }

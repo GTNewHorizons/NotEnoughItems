@@ -3,10 +3,13 @@ package codechicken.nei.bookmark;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -116,6 +119,8 @@ public class RecipeChainDetails {
     public final Set<RecipeId> recipeInMiddle = new HashSet<>();
 
     public final Map<RecipeId, Set<RecipeId>> recipeRelations = new HashMap<>();
+    public final List<RecipeId> recipeOrder = new ArrayList<>();
+    public final Map<RecipeId, Integer> recipeDepth = new HashMap<>();
 
     public void refresh(Map<Integer, BookmarkItem> chainItems, Set<RecipeId> collapsedRecipes) {
         final Map<BookmarkItem, Integer> sortingChainItems = new HashMap<>();
@@ -130,6 +135,8 @@ public class RecipeChainDetails {
         this.recipeInMiddle.clear();
         this.calculatedItems.clear();
         this.recipeRelations.clear();
+        this.recipeOrder.clear();
+        this.recipeDepth.clear();
         final RecipeChainMath math = RecipeChainMath.of(new ArrayList<>(chainItems.values()), collapsedRecipes)
                 .refresh();
 
@@ -140,6 +147,8 @@ public class RecipeChainDetails {
                 this.recipeInMiddle.add(item.recipeId);
             }
         }
+
+        calculateOrder(math, sortingChainItems);
 
         for (BookmarkItem item : math.initialItems) {
             this.calculatedItems.put(
@@ -198,6 +207,48 @@ public class RecipeChainDetails {
             }
         }
 
+    }
+
+    private void calculateOrder(RecipeChainMath math, Map<BookmarkItem, Integer> sortingChainItems) {
+        final Set<RecipeId> recipes = math.recipeResults.stream()
+                .sorted(Comparator.comparingInt(item -> sortingChainItems.getOrDefault(item, Integer.MAX_VALUE)))
+                .map(item -> item.recipeId).filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        final Map<RecipeId, Set<RecipeId>> feeding = new HashMap<>();
+
+        for (Map.Entry<BookmarkItem, BookmarkItem> entry : math.preferredItems.entrySet()) {
+            final RecipeId parent = entry.getKey().recipeId;
+            final RecipeId child = entry.getValue() != null ? entry.getValue().recipeId : null;
+            if (parent != null && child != null && !parent.equals(child)) {
+                feeding.computeIfAbsent(parent, id -> new HashSet<>()).add(child);
+            }
+        }
+
+        orderRecipes(recipes, feeding);
+    }
+
+    void orderRecipes(Set<RecipeId> recipes, Map<RecipeId, Set<RecipeId>> feeding) {
+        final Set<RecipeId> fed = feeding.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+
+        for (RecipeId recipeId : recipes) {
+            if (!fed.contains(recipeId)) addInOrder(recipeId, 0, recipes, feeding);
+        }
+
+        // recipes feeding each other in a loop have no top
+        for (RecipeId recipeId : recipes) {
+            addInOrder(recipeId, 0, recipes, feeding);
+        }
+    }
+
+    private void addInOrder(RecipeId recipeId, int depth, Set<RecipeId> recipes, Map<RecipeId, Set<RecipeId>> feeding) {
+        if (this.recipeDepth.putIfAbsent(recipeId, depth) != null) return;
+        this.recipeOrder.add(recipeId);
+
+        for (RecipeId child : recipes) {
+            if (feeding.getOrDefault(recipeId, Collections.emptySet()).contains(child)) {
+                addInOrder(child, depth + 1, recipes, feeding);
+            }
+        }
     }
 
     private Set<RecipeId> getRecipeRelations(RecipeChainMath math, RecipeId recipeId, Set<RecipeId> topLevelRecipes,
