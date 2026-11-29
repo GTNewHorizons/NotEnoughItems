@@ -40,8 +40,7 @@ public class RecipeChainMath {
     }
 
     private static final ItemStack ROOT_ITEM = new ItemStack(Blocks.fire);
-    private static final RecipeId ROOT_RECIPE_ID = RecipeId
-            .of(ROOT_ITEM, "recipe-autocrafting", Collections.emptyList());
+    static final RecipeId ROOT_RECIPE_ID = RecipeId.of(ROOT_ITEM, "recipe-autocrafting", Collections.emptyList());
 
     public final Map<RecipeId, Long> outputRecipes = new HashMap<>();
 
@@ -80,7 +79,7 @@ public class RecipeChainMath {
         rebuildRecipeIndex();
 
         for (Map.Entry<RecipeId, Long> entry : multipliers.entrySet()) {
-            if (entry.getValue() > 1 || collapsedRecipes.contains(entry.getKey())) {
+            if (entry.getValue() > 1) {
                 collectPreferredItems(entry.getKey(), this.preferredItems, new HashSet<>());
                 removeLoop(entry.getKey(), this.preferredItems, new HashSet<>());
                 this.outputRecipes.put(entry.getKey(), entry.getValue());
@@ -117,6 +116,14 @@ public class RecipeChainMath {
 
             this.preferredItems.putAll(maxReference);
             this.outputRecipes.put(maxRecipeId, multipliers.get(maxRecipeId));
+        }
+
+        // a collapsed recipe is shown as one row, so it is an output too, but only once the chain has chosen which
+        // recipe makes what: collapsing is a view and must not change that choice
+        for (RecipeId recipeId : collapsedRecipes) {
+            if (multipliers.containsKey(recipeId)) {
+                this.outputRecipes.putIfAbsent(recipeId, multipliers.get(recipeId));
+            }
         }
 
         for (Map.Entry<RecipeId, Long> entry : multipliers.entrySet()) {

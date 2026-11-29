@@ -279,19 +279,21 @@ public class RecipeJsonWriter {
         }
     }
 
-    private static JsonObject gtJson(IRecipeHandler handler, int recipeIndex) throws IllegalAccessException {
+    static Object getGTRecipe(IRecipeHandler handler, int recipeIndex) throws IllegalAccessException {
         if (mRecipe == null || !(handler instanceof TemplateRecipeHandler templateHandler)
+                || recipeIndex < 0
                 || recipeIndex >= templateHandler.arecipes.size()) {
             return null;
         }
 
         final Object cachedRecipe = templateHandler.arecipes.get(recipeIndex);
+        return mRecipe.getDeclaringClass().isInstance(cachedRecipe) ? mRecipe.get(cachedRecipe) : null;
+    }
 
-        if (!mRecipe.getDeclaringClass().isInstance(cachedRecipe)) {
-            return null;
-        }
+    private static JsonObject gtJson(IRecipeHandler handler, int recipeIndex) throws IllegalAccessException {
+        final Object gtRecipe = getGTRecipe(handler, recipeIndex);
+        if (gtRecipe == null) return null;
 
-        final Object gtRecipe = mRecipe.get(cachedRecipe);
         final long eut = ((Number) mEUt.get(gtRecipe)).longValue();
         final long duration = ((Number) mDuration.get(gtRecipe)).longValue();
         final JsonObject gt = new JsonObject();

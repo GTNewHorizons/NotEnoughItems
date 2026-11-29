@@ -43,6 +43,7 @@ import codechicken.nei.api.IRecipeFilter;
 import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter;
 import codechicken.nei.api.TaggedInventoryArea;
+import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.filter.AllMultiRecipeFilter;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.guihook.IContainerTooltipHandler;
@@ -78,6 +79,8 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     public GuiContainer firstGui;
     public GuiScreen firstGuiGeneral;
     public GuiScreen prevGui;
+    /** The crafting group the page was opened from with a bookmark, which recipes bookmarked on the page go into. */
+    public int bookmarkGroupId = BookmarkGrid.DEFAULT_GROUP_ID;
     private static final NavigationBar typeBar = new NavigationBar(
             () -> GuiRecipe.onCurrentScreen(GuiRecipe::openAllHandlers),
             () -> GuiRecipe.onCurrentScreen(GuiRecipe::prevType),
@@ -334,7 +337,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         GuiRecipe.typeBar.label = this.handler.original.getRecipeName().trim();
         GuiRecipe.search.setAvailable(this.handler.searchingAvailable());
         GuiRecipe.search.enabled = this.handlerPages.getNumPages() > 1;
-        GuiRecipe.search.setPages(this.handlerPages.getCurrentPageIndex() + 1, this.handlerPages.getNumPages());
+        // a page with every recipe filtered out still counts as one
+        GuiRecipe.search
+                .setPages(this.handlerPages.getCurrentPageIndex() + 1, Math.max(1, this.handlerPages.getNumPages()));
     }
 
     private void layoutWindow() {
@@ -458,6 +463,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         return GuiRecipe.search.getFilter();
     }
 
+    public void refreshRecipeFilter() {
+        setRecipePage(this.recipetype);
+    }
+
     protected void setRecipePage(int idx) {
         this.recipetype = (this.currenthandlers.size() + idx) % this.currenthandlers.size();
         this.handler = new SearchRecipeHandler<>(
@@ -558,9 +567,13 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     public Recipe getFocusedRecipe() {
         final Point mouse = GuiDraw.getMousePosition();
-        final Widget activeWidget = this.container.getWidgetUnderMouse(mouse.x, mouse.y);
+        return getFocusedRecipe(mouse.x, mouse.y);
+    }
 
-        if (activeWidget instanceof RecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mouse.x, mouse.y)) {
+    public Recipe getFocusedRecipe(int mousex, int mousey) {
+        final Widget activeWidget = this.container.getWidgetUnderMouse(mousex, mousey);
+
+        if (activeWidget instanceof RecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mousex, mousey)) {
             return Recipe.of(recipeWidget.getRecipeHandlerRef());
         }
 

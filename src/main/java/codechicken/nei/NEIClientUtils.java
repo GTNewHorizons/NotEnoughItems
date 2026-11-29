@@ -238,16 +238,7 @@ public class NEIClientUtils extends NEIServerUtils {
         if (!canCheatItem(stack)) return;
 
         if (mode == -1 && button == 0 && controlKey() && NEIClientConfig.hasSMPCounterPart()) {
-            for (IInfiniteItemHandler handler : ItemInfo.infiniteHandlers) {
-                if (!handler.canHandleItem(stack)) continue;
-
-                ItemStack inf = handler.getInfiniteItem(stack);
-                if (inf != null) {
-                    giveStack(inf, inf.stackSize, true);
-                    return;
-                }
-            }
-            cheatItem(stack, button, 0);
+            giveInfiniteItem(stack);
         } else if (button == 1) {
             giveStack(stack, 1);
         } else {
@@ -257,6 +248,17 @@ public class NEIClientUtils extends NEIServerUtils {
                 giveStack(stack);
             }
         }
+    }
+
+    public static void giveInfiniteItem(ItemStack stack) {
+        for (IInfiniteItemHandler handler : ItemInfo.infiniteHandlers) {
+            final ItemStack inf = handler.canHandleItem(stack) ? handler.getInfiniteItem(stack) : null;
+            if (inf != null) {
+                giveStack(inf, inf.stackSize, true);
+                return;
+            }
+        }
+        cheatItem(stack, 0, 0);
     }
 
     public static void giveStack(ItemStack itemstack) {

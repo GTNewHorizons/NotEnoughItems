@@ -5,8 +5,10 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -127,11 +129,14 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         onItemsChanged();
     }
 
+    public RecipeId getCollapsibleRecipe(int groupId, RecipeId recipeId) {
+        return getGroup(groupId).crafting.recipeRelations.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(recipeId)).map(Map.Entry::getKey).findAny().orElse(recipeId);
+    }
+
     public void toggleCollapsedRecipe(int groupId, RecipeId recipeId) {
         final BookmarkGroup group = getGroup(groupId);
-        final RecipeId collapsedRecipeId = group.crafting.recipeRelations.entrySet().stream()
-                .filter(entry -> entry.getValue().contains(recipeId)).map(entry -> entry.getKey()).findAny()
-                .orElse(recipeId);
+        final RecipeId collapsedRecipeId = getCollapsibleRecipe(groupId, recipeId);
 
         group.toggleCollapsedRecipe(collapsedRecipeId);
 
@@ -367,6 +372,10 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
             final BookmarkGroup group = entry.getValue();
             final int groupId = entry.getKey();
 
+            if (groupId != DEFAULT_GROUP_ID) {
+                group.viewMode = group.crafting != null ? BookmarkViewMode.TODO_LIST : BookmarkViewMode.DEFAULT;
+            }
+
             if (group.viewMode == BookmarkViewMode.TODO_LIST || group.crafting != null) {
                 sortItemsInsideGroup(groupId);
             }
@@ -399,9 +408,39 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
 
             if (group.crafting != null) {
                 group.crafting.refresh(createChainItems(groupId), group.collapsedRecipes);
+
+                // the chain is worked out with item indices, which move with the rows
+                if (groupId != DEFAULT_GROUP_ID && sortInChainOrder(groupId, group.crafting.recipeOrder)) {
+                    group.crafting.refresh(createChainItems(groupId), group.collapsedRecipes);
+                }
             }
         }
 
+    }
+
+    private boolean sortInChainOrder(int groupId, List<RecipeId> order) {
+        int start = 0;
+        while (start < this.bookmarkItems.size() && this.bookmarkItems.get(start).groupId != groupId) start++;
+
+        int end = start;
+        while (end < this.bookmarkItems.size() && this.bookmarkItems.get(end).groupId == groupId) end++;
+
+        final List<BookmarkItem> items = this.bookmarkItems.subList(start, end);
+        final List<BookmarkItem> sorted = new ArrayList<>(items);
+        // a stable sort, so each recipe keeps its result first
+        sorted.sort(Comparator.comparingInt(item -> {
+            final int rank = item.type == BookmarkItemType.ITEM ? -1 : order.indexOf(item.recipeId);
+            return rank < 0 ? Integer.MAX_VALUE : rank;
+        }));
+
+        boolean moved = false;
+        for (int index = 0; index < sorted.size(); index++) {
+            if (items.get(index) != sorted.get(index)) {
+                items.set(index, sorted.get(index));
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     public void sortItemsInsideGroup(int groupId) {
@@ -537,8 +576,14 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         final int halfWidth = GROUP_PANEL_WIDTH / 2;
         final int heightPadding = SLOT_SIZE / 4;
         final int leftPosition = marginLeft + paddingLeft - halfWidth - 1;
-        final Color color = groupId > DEFAULT_GROUP_ID && this.groups.get(groupId).crafting != null ? GROUP_CHAIN_COLOR
-                : GROUP_NONE_COLOR;
+        final boolean chain = groupId > DEFAULT_GROUP_ID && this.groups.get(groupId).crafting != null;
+        final Color color = chain ? GROUP_CHAIN_COLOR : GROUP_NONE_COLOR;
+
+        if (chain) {
+            drawChainGroup(groupId, rowIndexStart, color);
+            return;
+        }
+
         int height = (Math.min(rowIndexEnd, this.rows - 1) - Math.max(0, rowIndexStart) + 1) * SLOT_SIZE;
         int top = marginTop + Math.max(0, rowIndexStart) * SLOT_SIZE;
 
@@ -560,6 +605,65 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         }
 
         NEIClientUtils.drawRect(leftPosition, top, 1, height, color);
+    }
+
+    private void drawChainGroup(int groupId, int rowIndexStart, Color color) {
+        final RecipeChainDetails crafting = this.groups.get(groupId).crafting;
+        final int pageRow = this.page * this.rows;
+        int firstRow = pageRow + Math.max(0, rowIndexStart);
+        int lastRow = firstRow;
+
+        // the whole group, so lines reaching onto this page from the previous one are drawn too
+        while (firstRow > 0 && getRowGroupId(firstRow - 1) == groupId) firstRow--;
+        while (getRowGroupId(lastRow + 1) == groupId) lastRow++;
+
+        final Map<Integer, Integer> lastRowAtDepth = new HashMap<>();
+
+        for (int row = firstRow; row <= lastRow; row++) {
+            final BookmarkItem item = getFirstItemOfRow(row);
+            if (item == null || item.type == BookmarkItemType.INGREDIENT) continue;
+
+            final int depth = item.type == BookmarkItemType.RESULT ? crafting.recipeDepth.getOrDefault(item.recipeId, 0)
+                    : 0;
+            final int x = getTreeLineX(depth);
+            final Integer parentRow = depth > 0 ? lastRowAtDepth.get(depth - 1) : null;
+            final Integer siblingRow = lastRowAtDepth.get(depth);
+            final Integer fromRow = siblingRow != null && (parentRow == null || siblingRow > parentRow) ? siblingRow
+                    : parentRow;
+
+            if (fromRow != null) {
+                drawTreeLine(x, getRowCenterY(fromRow) + 1, getRowCenterY(row) - 1, color);
+            }
+
+            if (row >= pageRow && row < pageRow + this.rows) {
+                final int gridLeft = marginLeft + paddingLeft;
+                NEIClientUtils.drawRect(x, getRowCenterY(row), gridLeft - 1 - x, 1, color);
+            }
+
+            lastRowAtDepth.put(depth, row);
+        }
+    }
+
+    private int getTreeLineX(int depth) {
+        return marginLeft + paddingLeft - GROUP_PANEL_WIDTH + 1 + 2 * Math.min(2, depth);
+    }
+
+    private int getRowCenterY(int absoluteRow) {
+        return marginTop + (absoluteRow - this.page * this.rows) * SLOT_SIZE + SLOT_SIZE / 2;
+    }
+
+    private void drawTreeLine(int x, int fromY, int toY, Color color) {
+        final int top = Math.max(fromY, marginTop);
+        final int bottom = Math.min(toY, marginTop + this.rows * SLOT_SIZE - 1);
+        if (bottom >= top) NEIClientUtils.drawRect(x, top, 1, bottom - top + 1, color);
+    }
+
+    private BookmarkItem getFirstItemOfRow(int absoluteRow) {
+        for (int slot = absoluteRow * this.columns; slot < (absoluteRow + 1) * this.columns; slot++) {
+            final Integer itemIndex = this.gridGenerator.slotToItem.get(slot);
+            if (itemIndex != null) return getBookmarkItem(itemIndex);
+        }
+        return null;
     }
 
     private void drawShadowGroup(int rowIndexStart, int rowIndexEnd) {
@@ -766,6 +870,52 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         results.put(totalRows, allItems);
 
         return results;
+    }
+
+    public static class RemovedGroup {
+
+        public final BookmarkGrid grid;
+        private final int groupId;
+        private final BookmarkGroup group;
+        private final Map<Integer, BookmarkItem> items = new LinkedHashMap<>();
+
+        private RemovedGroup(BookmarkGrid grid, int groupId) {
+            this.grid = grid;
+            this.groupId = groupId;
+            this.group = grid.groups.get(groupId);
+        }
+    }
+
+    public RemovedGroup removeGroupForUndo(int groupId) {
+        final RemovedGroup removed = new RemovedGroup(this, groupId);
+
+        for (int index = 0; index < this.bookmarkItems.size(); index++) {
+            if (this.bookmarkItems.get(index).groupId == groupId)
+                removed.items.put(index, this.bookmarkItems.get(index));
+        }
+
+        removeGroup(groupId);
+        return removed.items.isEmpty() ? null : removed;
+    }
+
+    public void restoreGroup(RemovedGroup removed) {
+        int groupId = removed.groupId;
+
+        if (groupId != DEFAULT_GROUP_ID) {
+            if (this.groups.containsKey(groupId)
+                    || this.bookmarkItems.stream().anyMatch(item -> item.groupId == removed.groupId)) {
+                groupId = getNextGroupId();
+            }
+            this.groups
+                    .put(groupId, removed.group != null ? removed.group : new BookmarkGroup(BookmarkViewMode.DEFAULT));
+        }
+
+        for (Map.Entry<Integer, BookmarkItem> entry : removed.items.entrySet()) {
+            entry.getValue().groupId = groupId;
+            this.bookmarkItems.add(Math.min(entry.getKey(), this.bookmarkItems.size()), entry.getValue());
+        }
+
+        onItemsChanged();
     }
 
     public void removeGroup(int groupId) {

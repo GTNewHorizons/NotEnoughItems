@@ -120,14 +120,15 @@ public class GuiFavoriteButton extends GuiRecipeButton {
             return true;
         }
 
-        if (KeyManager.isKeyDown("bookmark.open_crafting_tree") && NEIClientUtils.shiftKey()
-                && saveRecipeInBookmark()) {
-            final int groupId = ItemPanels.bookmarkPanel.getGrid().getNextGroupId() - 1;
-            GuiCraftingTree.openCraftingTreeGui(ItemPanels.bookmarkPanel.getGrid(), groupId);
-            return true;
-        }
+        return KeyManager.isKeyDown("bookmark.open_crafting_tree") && NEIClientUtils.shiftKey()
+                && openCraftingTree(getRecipe());
+    }
 
-        return false;
+    public static boolean openCraftingTree(Recipe recipe) {
+        if (!saveRecipeInBookmark(recipe)) return false;
+        final int groupId = ItemPanels.bookmarkPanel.getGrid().getNextGroupId() - 1;
+        GuiCraftingTree.openCraftingTreeGui(ItemPanels.bookmarkPanel.getGrid(), groupId);
+        return true;
     }
 
     @Override
@@ -199,10 +200,14 @@ public class GuiFavoriteButton extends GuiRecipeButton {
     }
 
     public boolean saveRecipeInBookmark() {
-        return ItemPanels.bookmarkPanel.addGroup(getRecipesTree(getRecipe()), BookmarkViewMode.TODO_LIST, true);
+        return saveRecipeInBookmark(getRecipe());
     }
 
-    private List<Recipe> getRecipesTree(Recipe mainRecipe) {
+    public static boolean saveRecipeInBookmark(Recipe recipe) {
+        return ItemPanels.bookmarkPanel.addGroup(getRecipesTree(recipe), BookmarkViewMode.TODO_LIST, true);
+    }
+
+    private static List<Recipe> getRecipesTree(Recipe mainRecipe) {
         int depth = NEIClientConfig.getIntSetting("inventory.favorites.depth");
         final ItemStackSet items = new ItemStackSet();
         final List<Recipe> result = new ArrayList<>();
@@ -275,7 +280,7 @@ public class GuiFavoriteButton extends GuiRecipeButton {
         return result;
     }
 
-    private int getIngrActiveIndex(List<ItemStack> permutations, ItemStack stack) {
+    private static int getIngrActiveIndex(List<ItemStack> permutations, ItemStack stack) {
 
         for (int i = 0; i < permutations.size(); i++) {
             if (StackInfo.equalItemAndNBT(stack, permutations.get(i), true)) {

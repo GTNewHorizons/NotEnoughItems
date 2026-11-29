@@ -35,6 +35,7 @@ import codechicken.nei.SubsetWidget.SubsetTag;
 import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter.ItemFilterProvider;
 import codechicken.nei.config.Option;
+import codechicken.nei.contextmenu.ContextMenuManager;
 import codechicken.nei.item.FluidDrawer;
 import codechicken.nei.recipe.CatalystInfo;
 import codechicken.nei.recipe.GuiCraftingRecipe;
@@ -294,6 +295,10 @@ public class API {
      */
     public static void registerModeHandler(INEIModeHandler handler) {
         NEIInfo.modeHandlers.add(handler);
+    }
+
+    public static void addContextMenuProvider(IContextMenuProvider provider) {
+        ContextMenuManager.addProvider(provider);
     }
 
     public static void addRecipeFilter(IRecipeFilterProvider filterProvider) {

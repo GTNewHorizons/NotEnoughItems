@@ -7,11 +7,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,7 +90,10 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
         TODO_LIST
     }
 
+    private static final int MAX_UNDO = 20;
+
     protected BookmarkStorage storage = new BookmarkStorage();
+    private final Deque<BookmarkGrid.RemovedGroup> removedGroups = new ArrayDeque<>();
 
     public SortableItem sortableItem;
     public SortableGroup sortableGroup;
@@ -335,7 +341,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 return true;
             }
 
-            this.grid.removeGroup(groupId);
+            removeGroup(groupId);
             return true;
         }
 
@@ -381,8 +387,24 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
     public boolean removeGroup(int groupId) {
 
         if (this.grid.getGroup(groupId) != null) {
-            this.grid.removeGroup(groupId);
+            final BookmarkGrid.RemovedGroup removed = this.grid.removeGroupForUndo(groupId);
+            if (removed != null) this.removedGroups.push(removed);
+            if (this.removedGroups.size() > MAX_UNDO) this.removedGroups.removeLast();
             return true;
+        }
+
+        return false;
+    }
+
+    public boolean undoRemoveGroup() {
+        for (Iterator<BookmarkGrid.RemovedGroup> iterator = this.removedGroups.iterator(); iterator.hasNext();) {
+            final BookmarkGrid.RemovedGroup removed = iterator.next();
+
+            if (removed.grid == this.grid) {
+                iterator.remove();
+                this.grid.restoreGroup(removed);
+                return true;
+            }
         }
 
         return false;
@@ -846,7 +868,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                         NEIClientUtils.translate("bookmark.group.exclude_group"));
                 hotkeys.put(
                         NEIMouseUtils.getKeyName(NEIMouseUtils.MOUSE_BTN_LMB),
-                        NEIClientUtils.translate("bookmark.group.toggle_mode"));
+                        NEIClientUtils.translate("bookmark.group.toggle_collapse"));
                 hotkeys.put(
                         NEIMouseUtils.getKeyName(NEIMouseUtils.MOUSE_BTN_RMB),
                         NEIClientUtils.translate("bookmark.group.toggle_crafting_chain"));
@@ -856,10 +878,6 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                                 NEIClientUtils.SHIFT_HASH,
                                 NEIMouseUtils.MOUSE_BTN_LMB + NEIMouseUtils.MOUSE_DRAG),
                         NEIClientUtils.translate("bookmark.group.sorting"));
-
-                hotkeys.put(
-                        NEIClientUtils.getKeyName(NEIClientUtils.ALT_HASH, NEIMouseUtils.MOUSE_BTN_LMB),
-                        NEIClientUtils.translate("bookmark.group.toggle_collapse"));
             }
         }
 
@@ -1003,11 +1021,8 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
             int groupId = rowIndex != -1 ? this.grid.getRowGroupId(rowIndex) : BookmarkGrid.DEFAULT_GROUP_ID;
 
             if (groupId != BookmarkGrid.DEFAULT_GROUP_ID) {
-                if (button == 0 && NEIClientUtils.altKey()) {
+                if (button == 0) {
                     this.grid.toggleCollapsedState(groupId);
-                    NEIClientUtils.playClickSound();
-                } else if (button == 0) {
-                    this.grid.toggleViewMode(groupId);
                     NEIClientUtils.playClickSound();
                 } else if (button == 1) {
                     this.grid.toggleCraftingMode(groupId);

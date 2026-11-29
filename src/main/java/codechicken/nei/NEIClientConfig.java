@@ -56,6 +56,7 @@ import codechicken.nei.config.OptionToggleButton;
 import codechicken.nei.config.OptionToggleButtonBoubs;
 import codechicken.nei.config.OptionUtilities;
 import codechicken.nei.config.preset.GuiPresetList;
+import codechicken.nei.contextmenu.ContextMenuManager;
 import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.moboverlay.MobOverlayStyle;
@@ -63,7 +64,9 @@ import codechicken.nei.recipe.HandlerInfo;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
+import codechicken.nei.recipe.VoltageTierFilter;
 import codechicken.nei.util.ItemUntranslator;
+import codechicken.nei.util.NEIMouseUtils;
 import codechicken.obfuscator.ObfuscationRun;
 
 public class NEIClientConfig {
@@ -555,6 +558,23 @@ public class NEIClientConfig {
         tag.getTag("inventory.autocrafting").setComment("Autocrafting").getBooleanValue(true);
         API.addOption(new OptionToggleButton("inventory.autocrafting", true));
 
+        tag.getTag(VoltageTierFilter.TIER_SETTING)
+                .setComment("Highest GregTech voltage tier you can use (0 - ULV, 1 - LV, ...)").getIntValue(1);
+        tag.getTag(VoltageTierFilter.HIDE_SETTING).setComment("Hide recipes above the voltage tier")
+                .getBooleanValue(false);
+
+        if (VoltageTierFilter.getTierCount() > 0) {
+            API.addOption(new OptionCycled(VoltageTierFilter.TIER_SETTING, VoltageTierFilter.getTierCount(), true) {
+
+                @Override
+                public String getButtonText() {
+                    return VoltageTierFilter.getTierName(VoltageTierFilter.getMaxTier());
+                }
+            });
+            API.addOption(new OptionToggleButton(VoltageTierFilter.HIDE_SETTING, true));
+            API.addRecipeFilter(VoltageTierFilter.INSTANCE);
+        }
+
         tag.getTag("inventory.itemUntranslator").setComment("Item Untranslator").getBooleanValue(true);
         API.addOption(new OptionToggleButton("inventory.itemUntranslator", true) {
 
@@ -926,6 +946,7 @@ public class NEIClientConfig {
         API.addKeyBind("gui.search", Keyboard.KEY_F);
         API.addKeyBind("gui.overlay", Keyboard.KEY_S);
         API.addKeyBind("gui.craft_items", Keyboard.KEY_C);
+        API.addKeyBind("gui.context_menu", NEIMouseUtils.MOUSE_BTN_RMB - 100);
         API.addKeyBind("gui.getprevioussearch", Keyboard.KEY_UP);
         API.addKeyBind("gui.getnextsearch", Keyboard.KEY_DOWN);
         API.addKeyBind("gui.next_tooltip", Keyboard.KEY_Z);
@@ -946,6 +967,7 @@ public class NEIClientConfig {
         API.addKeyBind("bookmark.chat_link", Keyboard.KEY_L);
         API.addKeyBind("bookmark.open_crafting_tree", Keyboard.KEY_T);
         API.addKeyBind("bookmark.hide", Keyboard.KEY_B);
+        API.addKeyBind("bookmark.undo_remove", Keyboard.KEY_Z);
 
         API.addKeyBind("itemzoom.toggle", Keyboard.KEY_Z);
         API.addKeyBind("itemzoom.hold", 0);
@@ -1072,6 +1094,7 @@ public class NEIClientConfig {
             NEIController.load();
             BookmarkContainerInfo.load();
             InformationHandler.load();
+            ContextMenuManager.load();
             mainNEIConfigLoaded = true;
 
             new Thread("NEI Plugin Loader") {
