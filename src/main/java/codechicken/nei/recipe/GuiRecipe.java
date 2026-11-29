@@ -558,9 +558,13 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     public Recipe getFocusedRecipe() {
         final Point mouse = GuiDraw.getMousePosition();
-        final Widget activeWidget = this.container.getWidgetUnderMouse(mouse.x, mouse.y);
+        return getFocusedRecipe(mouse.x, mouse.y);
+    }
 
-        if (activeWidget instanceof RecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mouse.x, mouse.y)) {
+    public Recipe getFocusedRecipe(int mousex, int mousey) {
+        final Widget activeWidget = this.container.getWidgetUnderMouse(mousex, mousey);
+
+        if (activeWidget instanceof RecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mousex, mousey)) {
             return Recipe.of(recipeWidget.getRecipeHandlerRef());
         }
 

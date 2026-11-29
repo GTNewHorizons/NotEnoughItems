@@ -270,6 +270,16 @@ public class GuiCraftingTree extends GuiContainer implements INEIGuiHandler, IGu
         super.updateScreen();
     }
 
+    public Runnable getHoveredRecipeToggle() {
+        final ItemTreeSlot node = this.hoveredNode;
+        return node != null && node.prefItem != null ? () -> toggleRecipe(node) : null;
+    }
+
+    private void toggleRecipe(ItemTreeSlot node) {
+        this.grid.toggleCollapsedRecipe(this.groupId, node.prefItem.recipeId);
+        rebuildTree(node);
+    }
+
     private void rebuildTree(ItemTreeSlot anchor) {
         final BookmarkGroup group = this.grid.getGroup(this.groupId);
         final List<BookmarkItem> chainItems = group.crafting != null
@@ -717,8 +727,7 @@ public class GuiCraftingTree extends GuiContainer implements INEIGuiHandler, IGu
 
             if (NEIClientUtils.altKey() && hoveredNode.prefItem != null) {
                 NEIClientUtils.playClickSound();
-                this.grid.toggleCollapsedRecipe(this.groupId, hoveredNode.prefItem.recipeId);
-                rebuildTree(hoveredNode);
+                toggleRecipe(hoveredNode);
                 return true;
             } else if (this.canvas.graph.childrenOf.containsKey(hoveredNode)) {
                 this.uiState.replaceRecipeNode = hoveredNode;
