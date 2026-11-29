@@ -64,6 +64,7 @@ import codechicken.nei.recipe.HandlerInfo;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
+import codechicken.nei.recipe.VoltageTierFilter;
 import codechicken.nei.util.ItemUntranslator;
 import codechicken.nei.util.NEIMouseUtils;
 import codechicken.obfuscator.ObfuscationRun;
@@ -556,6 +557,23 @@ public class NEIClientConfig {
 
         tag.getTag("inventory.autocrafting").setComment("Autocrafting").getBooleanValue(true);
         API.addOption(new OptionToggleButton("inventory.autocrafting", true));
+
+        tag.getTag(VoltageTierFilter.TIER_SETTING)
+                .setComment("Highest GregTech voltage tier you can use (0 - ULV, 1 - LV, ...)").getIntValue(1);
+        tag.getTag(VoltageTierFilter.HIDE_SETTING).setComment("Hide recipes above the voltage tier")
+                .getBooleanValue(false);
+
+        if (VoltageTierFilter.getTierCount() > 0) {
+            API.addOption(new OptionCycled(VoltageTierFilter.TIER_SETTING, VoltageTierFilter.getTierCount(), true) {
+
+                @Override
+                public String getButtonText() {
+                    return VoltageTierFilter.getTierName(VoltageTierFilter.getMaxTier());
+                }
+            });
+            API.addOption(new OptionToggleButton(VoltageTierFilter.HIDE_SETTING, true));
+            API.addRecipeFilter(VoltageTierFilter.INSTANCE);
+        }
 
         tag.getTag("inventory.itemUntranslator").setComment("Item Untranslator").getBooleanValue(true);
         API.addOption(new OptionToggleButton("inventory.itemUntranslator", true) {

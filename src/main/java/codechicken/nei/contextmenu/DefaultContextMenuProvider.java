@@ -35,6 +35,7 @@ import codechicken.nei.recipe.HoveredRecipe;
 import codechicken.nei.recipe.Recipe;
 import codechicken.nei.recipe.RecipeHandlerRef;
 import codechicken.nei.recipe.StackInfo;
+import codechicken.nei.recipe.VoltageTierFilter;
 import codechicken.nei.recipe.chain.RecipeChainMath;
 import codechicken.nei.util.NEIMouseUtils;
 
@@ -59,7 +60,34 @@ public class DefaultContextMenuProvider implements IContextMenuProvider {
                                 translate("context.group"),
                                 () -> addGroupEntries(context, new ContextMenu(), true).getEntries()));
             }
+
+            if (context.gui instanceof GuiRecipe && VoltageTierFilter.getTierCount() > 0) {
+                menu.addSeparator().add(ContextMenuEntry.submenu(translate("context.voltage"), this::voltageEntries));
+            }
         }
+    }
+
+    private List<ContextMenuEntry> voltageEntries() {
+        final List<ContextMenuEntry> entries = new ArrayList<>();
+
+        for (int tier = 0; tier < VoltageTierFilter.getTierCount(); tier++) {
+            final int value = tier;
+            entries.add(
+                    ContextMenuEntry.action(
+                            checked(tier == VoltageTierFilter.getMaxTier(), VoltageTierFilter.getTierName(tier)),
+                            () -> VoltageTierFilter.setMaxTier(value)));
+        }
+
+        entries.add(ContextMenuEntry.separator());
+        entries.add(
+                ContextMenuEntry.action(
+                        checked(VoltageTierFilter.hideRecipes(), translate("context.voltage.hide")),
+                        VoltageTierFilter::toggleHide));
+        return entries;
+    }
+
+    private static String checked(boolean checked, String label) {
+        return (checked ? "\u2714 " : "    ") + label;
     }
 
     protected void addItemEntries(ContextMenuContext context, ContextMenu menu) {

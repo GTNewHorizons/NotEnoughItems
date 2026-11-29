@@ -850,3 +850,12 @@ nei.context.group.chain_on=Turn On Crafting Chain
 nei.context.group.chain_off=Turn Off Crafting Chain
 nei.context.recipe.collapse=Collapse Recipe
 nei.context.recipe.expand=Expand Recipe
+
+
+nei.context.voltage=Voltage Cap
+nei.context.voltage.hide=Hide Recipes Above Cap
+nei.options.inventory.guirecipe.voltageCap=Voltage Tier
+nei.options.inventory.guirecipe.voltageCap.tip=Highest GregTech voltage you can use. Recipes above it are hidden while the cap is on.
+nei.options.inventory.guirecipe.voltageTierHide=Hide Recipes Above Tier
+nei.options.inventory.guirecipe.voltageTierHide.true=Yes
+nei.options.inventory.guirecipe.voltageTierHide.false=No

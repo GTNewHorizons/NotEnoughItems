@@ -337,7 +337,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         GuiRecipe.typeBar.label = this.handler.original.getRecipeName().trim();
         GuiRecipe.search.setAvailable(this.handler.searchingAvailable());
         GuiRecipe.search.enabled = this.handlerPages.getNumPages() > 1;
-        GuiRecipe.search.setPages(this.handlerPages.getCurrentPageIndex() + 1, this.handlerPages.getNumPages());
+        // a page with every recipe filtered out still counts as one
+        GuiRecipe.search
+                .setPages(this.handlerPages.getCurrentPageIndex() + 1, Math.max(1, this.handlerPages.getNumPages()));
     }
 
     private void layoutWindow() {
@@ -459,6 +461,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     public static ItemFilter getSearchItemFilter() {
         return GuiRecipe.search.getFilter();
+    }
+
+    public void refreshRecipeFilter() {
+        setRecipePage(this.recipetype);
     }
 
     protected void setRecipePage(int idx) {
