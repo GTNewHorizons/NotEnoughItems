@@ -36,6 +36,11 @@ public class ColorUtils {
         buttonIconOverlayErrorActive     = color.argb("buttonIconOverlayErrorActive",    "0xFFDF7D7D"),
         buttonIconOverlayErrorDisabled   = color.argb("buttonIconOverlayErrorDisabled",  "0xFF682222"),
 
+        buttonIconOptionNormal           = color.argb("buttonIconOptionNormal",          "0xFFFFFFFF"),
+        buttonIconOptionHover            = color.argb("buttonIconOptionHover",           "0xFFFFFFA0"),
+        buttonIconOptionActive           = color.argb("buttonIconOptionActive",          "0xFF2E2E2E"),
+        buttonIconOptionDisabled         = color.argb("buttonIconOptionDisabled",        "0xFF808080"),
+
         craftingTreeLine    = color.argb("craftingTreeLine",    "0xFF888888");
     // spotless:on
 }

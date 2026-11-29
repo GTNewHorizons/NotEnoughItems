@@ -22,7 +22,6 @@ import codechicken.nei.bookmark.BookmarkPayload;
 import codechicken.nei.drawable.Drawable;
 import codechicken.nei.theme.ButtonSkin;
 import codechicken.nei.theme.UIRecipeTexture;
-import codechicken.nei.theme.UIWidgetTexture;
 import codechicken.nei.util.NEIMouseUtils;
 
 public class GuiOverlayButton extends GuiRecipeButton {
@@ -199,7 +198,7 @@ public class GuiOverlayButton extends GuiRecipeButton {
     @Override
     protected ButtonSkin getSkin() {
         if (isFillMode() && this.missedMaterialsTooltipLineHandler != null) {
-            return UIWidgetTexture.BUTTON_OVERLAY_ERROR;
+            return UIRecipeTexture.BUTTON_OVERLAY_ERROR;
         }
 
         return super.getSkin();

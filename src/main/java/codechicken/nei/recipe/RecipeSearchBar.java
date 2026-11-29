@@ -34,10 +34,11 @@ class RecipeSearchBar extends NavigationBar {
             if (searchHandler == null) return;
 
             final IRecipeFilter filter = getRecipeFilter();
-            final List<Integer> found = filter != null ? searchHandler.getSearchResult(filter) : null;
+            final List<Integer> base = searchHandler.getOptionRecipes();
+            final List<Integer> found = filter != null ? searchHandler.getSearchResult(base, filter) : null;
 
             if (interrupted() || filter != null && found == null) return;
-            searchHandler.setSearchIndices(found);
+            searchHandler.setSearchIndices(base, found);
         }
 
     };
