@@ -24,7 +24,7 @@ dependencies {
     testRuntimeOnly("org.lwjgl.lwjgl:lwjgl:2.9.3");
 
     compileOnly("com.github.GTNewHorizons:GTNHLib:0.12.12") { transitive = false }
-    gtnhlibEmbed("com.github.GTNewHorizons:GTNHLib:0.11.54") { transitive = false }
+    gtnhlibEmbed("com.github.GTNewHorizons:GTNHLib:0.12.12") { transitive = false }
 }
 
 def embedArchiveOperations = gtnhGradle.archiveOperations

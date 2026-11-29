@@ -165,7 +165,9 @@ public class NEIClientUtils extends NEIServerUtils {
             return NumberFormatUtil.formatFluidSlotAmount(amount);
         }
 
-        return amount < 10_000 ? String.valueOf(amount) : ReadableNumberConverter.INSTANCE.toWideReadableForm(amount);
+        final String text = amount < 10_000 ? String.valueOf(amount)
+                : ReadableNumberConverter.INSTANCE.toWideReadableForm(amount);
+        return isFluid ? text + "L" : text;
     }
 
     public static String formatChance(float chance) {
