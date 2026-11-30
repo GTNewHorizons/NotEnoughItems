@@ -268,7 +268,7 @@ public class NEIClientConfig {
         API.addOption(new OptionCycled("inventory.guirecipe.itemPresenceOverlay", 3, true));
 
         tag.getTag("inventory.guirecipe.itemPresenceIconPosition").setComment("Item presence icon position in slot")
-                .getIntValue(1);
+                .getIntValue(3);
         API.addOption(new OptionCycled("inventory.guirecipe.itemPresenceIconPosition", 5, true));
 
         tag.getTag("inventory.guirecipe.slotHighlightPresent").setComment("Highlight Present Item")
