@@ -513,9 +513,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     }
 
     private void placeNavigation() {
-        final int navWidth = Math
-                .min(this.xSize, NEIClientConfig.getIntSetting("inventory.guirecipe.minWidth") + BORDER_PADDING * 2);
-        final int navLeft = this.guiLeft + (this.xSize - navWidth) / 2;
+        final int maxNavWidth = NEIClientConfig.getIntSetting("inventory.guirecipe.minWidth") + BORDER_PADDING * 2;
+        final int navWidth = Math.min(this.xSize, maxNavWidth);
+        final int navLeft = (this.width - navWidth) / 2;
+        final int tabsWidth = Math.min(this.width, maxNavWidth);
 
         GuiRecipe.typeBar.place(navLeft + BORDER_PADDING, this.guiTop + 5, navWidth - BORDER_PADDING * 2);
 
@@ -524,7 +525,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
                 GuiRecipe.typeBar.y + GuiRecipe.typeBar.h + NavigationBar.GAP,
                 GuiRecipe.typeBar.w);
 
-        this.recipeTabs.place(navLeft, navWidth, this.guiTop);
+        this.recipeTabs.place((this.width - tabsWidth) / 2, tabsWidth, this.guiTop);
     }
 
     private void updateContainerSize(boolean horizontalScroll) {
