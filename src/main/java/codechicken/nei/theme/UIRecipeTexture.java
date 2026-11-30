@@ -13,7 +13,9 @@ public final class UIRecipeTexture {
     private static final Drawable[] TAB = UISprite.frames("recipe/tab", 24, 27, 2);
     private static final Drawable[] NAV = UISprite.frames("recipe/icon_nav", 12, 12, 2);
     private static final Drawable[] OVERLAY = UISprite.frames("recipe/icon_overlay", 12, 12, 2);
-    private static final Drawable[] ITEM_STATUS = UISprite.frames("recipe/item_status", 12, 12, 2);
+    private static final Drawable[] ITEM_STATUS_ICON = UISprite.frames("recipe/item_status_icon", 8, 8, 2);
+    private static final Drawable[] ITEM_STATUS_BG = UISprite
+            .frames("recipe/item_status_bg", 16, 16, 2, new int[] { 1, 1, 1, 1 }, new int[] { 6, 6, 6, 6 });
 
     public static final Drawable TAB_SELECTED = TAB[0];
     public static final Drawable TAB_UNSELECTED = TAB[1];
@@ -58,8 +60,10 @@ public final class UIRecipeTexture {
     public static final Drawable ICON_OVERLAY = OVERLAY[0];
     public static final Drawable ICON_OVERLAY_FILL = OVERLAY[1];
 
-    public static final Drawable ITEM_MISSING = ITEM_STATUS[0];
-    public static final Drawable ITEM_PRESENT = ITEM_STATUS[1];
+    public static final Drawable ITEM_MISSING = ITEM_STATUS_ICON[0];
+    public static final Drawable ITEM_PRESENT = ITEM_STATUS_ICON[1];
+    public static final Drawable ITEM_MISSING_SLOT = ITEM_STATUS_BG[0];
+    public static final Drawable ITEM_PRESENT_SLOT = ITEM_STATUS_BG[1];
 
     public static final Drawable SORT_FAVORITES = UISprite.of("recipe/sort_favorites", 16, 16);
     public static final Drawable SORT_CRAFTABLE = UISprite.of("recipe/sort_craftable", 16, 16);
