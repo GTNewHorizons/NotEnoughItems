@@ -144,8 +144,7 @@ public class GTFluidStackStringifyHandler implements IStackStringifyHandler {
 
         if (gtMetaGeneratedTool != null && gtMetaGeneratedTool.isInstance(item)) {
             final int damage = stack.getItemDamage();
-            if (damage > 0 && damage < Short.MAX_VALUE
-                    && (damage & 1) == 1
+            if (damage < Short.MAX_VALUE && (damage & 1) == 1
                     && stack.hasTagCompound()
                     && stack.getTagCompound().getCompoundTag("GT.ToolStats").getBoolean("Electric")) {
                 final ItemStack normalized = stack.copy();
