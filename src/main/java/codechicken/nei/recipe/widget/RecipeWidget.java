@@ -141,10 +141,12 @@ public class RecipeWidget extends Widget {
         return this.handlerInfo;
     }
 
-    public void setLocation(int x, int y, int spaceRight) {
+    public void setLocation(int x, int y) {
         this.x = x;
         this.y = y;
+    }
 
+    public void setSpaceRight(int spaceRight) {
         if (this.spaceRight != spaceRight) {
             this.spaceRight = spaceRight;
             relayoutButtons();
