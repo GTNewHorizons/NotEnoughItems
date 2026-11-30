@@ -142,6 +142,19 @@ public class GTFluidStackStringifyHandler implements IStackStringifyHandler {
     public ItemStack normalizeRecipeQueryStack(ItemStack stack) {
         final Item item = stack.getItem();
 
+        if (gtMetaGeneratedTool != null && gtMetaGeneratedTool.isInstance(item)) {
+            final int damage = stack.getItemDamage();
+            if (damage > 0 && damage < Short.MAX_VALUE
+                    && (damage & 1) == 1
+                    && stack.hasTagCompound()
+                    && stack.getTagCompound().getCompoundTag("GT.ToolStats").getBoolean("Electric")) {
+                final ItemStack normalized = stack.copy();
+                normalized.setItemDamage(damage - 1);
+                return normalized;
+            }
+            return null;
+        }
+
         if (item == AE2FC_FLUID_DROP.get() || item == AE2FC_FLUID_PACKET.get()) {
             final FluidStack fluidStack = getFluid(stack);
 
