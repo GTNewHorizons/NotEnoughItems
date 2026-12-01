@@ -9,12 +9,15 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 
+import org.lwjgl.opengl.GL11;
+
 import codechicken.lib.gui.GuiDraw;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemsTooltipLineHandler;
 import codechicken.nei.KeyManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
+import codechicken.nei.NEIClientUtils.Alignment;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.api.IOverlayHandler;
 import codechicken.nei.bookmark.BookmarkGrid;
@@ -28,6 +31,11 @@ public class GuiOverlayButton extends GuiRecipeButton {
 
     protected static Drawable notPresent = UIRecipeTexture.ITEM_MISSING;
     protected static Drawable present = UIRecipeTexture.ITEM_PRESENT;
+    protected static Drawable notPresentSlot = UIRecipeTexture.ITEM_MISSING_SLOT;
+    protected static Drawable presentSlot = UIRecipeTexture.ITEM_PRESENT_SLOT;
+
+    private static final Alignment[] ICON_POSITIONS = { Alignment.TopLeft, Alignment.TopRight, Alignment.BottomLeft,
+            Alignment.BottomRight, Alignment.Center };
 
     public enum ItemOverlayFormat {
 
@@ -58,22 +66,22 @@ public class GuiOverlayButton extends GuiRecipeButton {
         }
 
         public void draw(ItemOverlayFormat format) {
+            final boolean isBlend = GL11.glGetBoolean(GL11.GL_BLEND);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
 
             if (format == ItemOverlayFormat.BACKGROUND) {
-                NEIClientUtils.gl2DRenderContext(
-                        () -> GuiDraw.drawRect(
-                                this.slot.relx,
-                                this.slot.rely,
-                                this.slot.width,
-                                this.slot.height,
-                                isPresent ? 0x8000AA00 : 0x80AA0000));
+                final Drawable icon = isPresent ? presentSlot : notPresentSlot;
+                icon.draw(this.slot.relx, this.slot.rely, this.slot.width, this.slot.height);
             } else {
                 final Drawable icon = isPresent ? present : notPresent;
+                final Alignment align = ICON_POSITIONS[NEIClientConfig.itemPresenceIconPosition()];
                 icon.draw(
-                        this.slot.relx + this.slot.width - icon.getWidth(),
-                        this.slot.rely + this.slot.height - icon.getHeight());
+                        this.slot.relx + (this.slot.width - icon.getWidth()) * (align.x + 1) / 2,
+                        this.slot.rely + (this.slot.height - icon.getHeight()) * (align.y + 1) / 2);
             }
 
+            if (!isBlend) GL11.glDisable(GL11.GL_BLEND);
         }
     }
 
