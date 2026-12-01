@@ -141,7 +141,11 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                             minX + i - cornerX,
                             k + MobOverlayScan.computeOverlayYOffset(COLUMN_CELLS[k]),
                             minZ + j - cornerZ);
-                    loadNeighbourModes(i, k, j);
+                    if (style.hasOutline()) {
+                        loadNeighbourModes(i, k, j);
+                    } else {
+                        MARKED_FACE.setNeighbourMode(0, 0, MobOverlayScan.extractSpawnMode(COLUMN_CELLS[k]));
+                    }
                     MARKED_FACE.applyColor(style.colouring, alpha);
                     style.addVertices(MARKED_FACE);
                     hasFaces = true;

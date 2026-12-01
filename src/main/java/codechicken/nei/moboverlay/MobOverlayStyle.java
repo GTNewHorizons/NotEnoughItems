@@ -122,6 +122,13 @@ public enum MobOverlayStyle {
         };
     }
 
+    public boolean hasOutline() {
+        return switch (this) {
+            case CONNECTED -> true;
+            case X, SQUARE, PUFFERFISH -> false;
+        };
+    }
+
     public abstract void addVertices(MobOverlayFace face);
 
     public enum Colouring {

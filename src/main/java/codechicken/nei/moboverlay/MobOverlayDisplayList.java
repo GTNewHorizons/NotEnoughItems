@@ -8,7 +8,8 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * {@code MobOverlayDisplayList} compiles the overlay quads of each chunk column of a {@link MobOverlayScan} box into
- * one GL display list. A compile rebuilds only the lists whose {@link MobOverlayScan#readChunkVersion} changed.
+ * one GL display list. A compile rebuilds a list when {@link MobOverlayScan#readChunkVersion} returns a new version for
+ * the list's chunk column.
  */
 public final class MobOverlayDisplayList {
 

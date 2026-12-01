@@ -18,8 +18,8 @@ import net.minecraft.world.chunk.Chunk;
 import codechicken.lib.math.MathHelper;
 
 /**
- * Spawn modes of the blocks in a box around the player. {@link #update} scans the blocks that enter the box, the
- * columns of block and light changes, and a slice of the box on each tick.
+ * {@code MobOverlayScan} has the spawn modes of the blocks in a box around the player. {@link #update} scans the blocks
+ * that enter the box, the columns of block and light changes, and a slice of the box on each tick.
  */
 public final class MobOverlayScan {
 
@@ -55,9 +55,8 @@ public final class MobOverlayScan {
     private int nextRescanColumn;
     private int modesVersion;
     private int chunkSpan;
-    // The version of a chunk column changes when a cell in or beside the chunk column changes, and when an edge of the
-    // box moves into, out of, within or across the chunk column. A full scan and a vertical move change the version of
-    // every chunk column
+    // a chunk column's version changes on a full scan, when a cell in or beside the chunk column changes, and when an
+    // edge of the box moves through the chunk column
     private int[] chunkVersions = new int[0];
     private int chunkVersionCount;
     private boolean hasModes;
@@ -297,9 +296,9 @@ public final class MobOverlayScan {
         final boolean isChanged = scanColumn(x, z);
         // the connected outline of a cell depends on the spawn modes of the cells beside the cell
         if (isChanged) {
-            for (int offsetX = -1; offsetX <= 1; offsetX++) {
-                for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                    markChunk((x + offsetX) >> CHUNK_SHIFT, (z + offsetZ) >> CHUNK_SHIFT);
+            for (int chunkX = (x - 1) >> CHUNK_SHIFT; chunkX <= (x + 1) >> CHUNK_SHIFT; chunkX++) {
+                for (int chunkZ = (z - 1) >> CHUNK_SHIFT; chunkZ <= (z + 1) >> CHUNK_SHIFT; chunkZ++) {
+                    markChunk(chunkX, chunkZ);
                 }
             }
         }
