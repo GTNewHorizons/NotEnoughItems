@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.io.IOUtils;
 
@@ -192,9 +194,10 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 builder = BookmarkItem.builder(groupId, itemStack, recipe, BookmarkItemType.RESULT).multiplier(1);
             } else if (recipeId != null) {
                 builder = BookmarkItem.builder(groupId, itemStack).recipeId(recipeId)
-                        .factor(StackInfo.getAmount(itemStack)).multiplier(1);
+                        .factor(StackInfo.getAmountLong(itemStack)).multiplier(1);
             } else {
-                builder = BookmarkItem.builder(groupId, itemStack).factor(1).multiplier(StackInfo.getAmount(itemStack));
+                builder = BookmarkItem.builder(groupId, itemStack).factor(1)
+                        .multiplier(StackInfo.getAmountLong(itemStack));
             }
 
             if (existsRecipe) {
@@ -261,7 +264,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                         builder = BookmarkItem.builder(groupId, stack, recipe, BookmarkItemType.RESULT);
                     } else {
                         builder = BookmarkItem.builder(groupId, stack).recipeId(recipeId)
-                                .factor(StackInfo.getAmount(stack));
+                                .factor(StackInfo.getAmountLong(stack));
                     }
 
                     this.grid.addItem(builder.multiplier(1).type(BookmarkItemType.ITEM).build(), true);
@@ -553,7 +556,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
     }
 
     protected ItemStack getDraggedStackWithQuantity(ItemStack itemStack) {
-        return ItemQuantityField.prepareStackWithQuantity(itemStack, StackInfo.getAmount(itemStack));
+        return ItemQuantityField.prepareStackWithQuantity(itemStack, StackInfo.getAmountLong(itemStack));
     }
 
     @Override
@@ -1133,6 +1136,11 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
         return pullBookmarkItems(this.grid.createRecipeChainMath(groupId), shift);
     }
 
+    private static long fluidPerContainer(ItemStack stack) {
+        final FluidStack fluid = StackInfo.isFluidContainer(stack) ? StackInfo.getFluid(stack) : null;
+        return fluid != null ? fluid.amount : 0;
+    }
+
     public boolean pullBookmarkItems(RecipeChainMath math, boolean shift) {
         final GuiContainer guiContainer = NEIClientUtils.getGuiContainer();
         final IBookmarkContainerHandler containerHandler = BookmarkContainerInfo
@@ -1180,7 +1188,11 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 math.initialItems.add(BookmarkItem.of(-1, stack));
             }
 
-            for (ItemStack stack : containerStorage.values()) {
+            // The chain takes storage items in this order, so partly filled fluid containers are used up first
+            final List<ItemStack> storageStacks = containerStorage.values();
+            storageStacks.sort(Comparator.comparingLong(BookmarkPanel::fluidPerContainer));
+
+            for (ItemStack stack : storageStacks) {
                 math.initialItems.add(BookmarkItem.of(-2, stack));
             }
 
