@@ -157,13 +157,10 @@ public abstract class PanelWidget<T extends ItemsGrid<? extends ItemsGridSlot, ?
 
     protected abstract int resizeFooter(GuiContainer gui);
 
-    /**
-     * Whether the last layout showed this panel. A hidden panel keeps its slots, so callers outside the panel check
-     * this before looking at the slot under the mouse.
-     */
+    // layout() is skipped while NEI is hidden, so the flag alone can be stale
     @Override
     public boolean isVisible() {
-        return this.visible;
+        return this.visible && !NEIClientConfig.isHidden();
     }
 
     public void setHidden() {

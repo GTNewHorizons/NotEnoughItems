@@ -159,7 +159,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
     @Override
     public BookmarksGridSlot getSlotMouseOver(int mousex, int mousey) {
-        return this.grid.getSlotMouseOver(mousex, mousey);
+        return isVisible() ? this.grid.getSlotMouseOver(mousex, mousey) : null;
     }
 
     @Override
