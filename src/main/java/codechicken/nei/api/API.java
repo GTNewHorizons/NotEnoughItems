@@ -48,6 +48,7 @@ import codechicken.nei.recipe.IUsageHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeInfo;
 import codechicken.nei.recipe.RecipeOptionButton;
+import codechicken.nei.recipe.RecipeOutputMatcher;
 import codechicken.nei.recipe.RecipeSorting;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.util.ItemStackFilterParser;
@@ -406,6 +407,15 @@ public class API {
 
     public static void registerStackStringifyHandler(IStackStringifyHandler handler) {
         StackInfo.stackStringifyHandlers.add(handler);
+    }
+
+    /**
+     * Registers a recipe output matcher provider to match items with NBT and prioritize the best-matching recipes.
+     *
+     * @param provider the matcher provider to register
+     */
+    public static void registerRecipeOutputMatcher(IRecipeOutputMatcher.Provider provider) {
+        RecipeOutputMatcher.register(provider);
     }
 
     /**
