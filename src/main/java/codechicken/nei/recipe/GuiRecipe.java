@@ -447,10 +447,16 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     private void applyRecipeOptions() {
         this.optionsVersion = GuiRecipeOptions.getVersion();
-        this.handler.applyOptions(
-                this.recipeOptions.getFilters(),
-                this.recipeOptions.getSorters(),
-                GuiRecipe.search::getRecipeFilter);
+        this.handler
+                .applyOptions(this.recipeOptions.getFilters(), getRecipeSorters(), GuiRecipe.search::getRecipeFilter);
+    }
+
+    protected List<IRecipeSorter> getRecipeSorters() {
+        return this.recipeOptions.getSorters();
+    }
+
+    protected int getDefaultRecipeType() {
+        return 0;
     }
 
     public static IRecipeFilter getRecipeListFilter() {
@@ -550,7 +556,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
      */
     public int openTargetRecipe(RecipeId recipeId, List<ItemStack> pinnedIngredients) {
         int recipeIndex = -1;
-        int recipetype = 0;
+        int recipetype = -1;
 
         this.recipeId = recipeId;
 
@@ -571,6 +577,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
                     break;
                 }
             }
+        }
+
+        if (recipetype < 0) {
+            recipetype = getDefaultRecipeType();
         }
 
         setRecipePage(recipetype);
