@@ -29,6 +29,8 @@ public abstract class PanelWidget<T extends ItemsGrid<? extends ItemsGridSlot, ?
 
     protected T grid;
 
+    private boolean visible = false;
+
     private int headerPaddingLeft;
     private int headerPaddingRight;
 
@@ -155,7 +157,22 @@ public abstract class PanelWidget<T extends ItemsGrid<? extends ItemsGridSlot, ?
 
     protected abstract int resizeFooter(GuiContainer gui);
 
+    /**
+     * Whether the last layout showed this panel. A hidden panel keeps its slots, so callers outside the panel check
+     * this before looking at the slot under the mouse.
+     */
+    @Override
+    public boolean isVisible() {
+        return this.visible;
+    }
+
+    public void setHidden() {
+        this.visible = false;
+    }
+
     public void setVisible() {
+        this.visible = true;
+
         if (this.grid.getPerPage() > 0 && !this.grid.isEmpty()) {
             LayoutManager.addWidget(pagePrev);
             LayoutManager.addWidget(pageNext);

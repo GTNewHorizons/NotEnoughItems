@@ -9,6 +9,8 @@ import codechicken.lib.gui.GuiDraw;
 import codechicken.nei.FavoriteRecipes;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemsGrid.ItemsGridSlot;
+import codechicken.nei.NEIClientConfig;
+import codechicken.nei.PanelWidget;
 import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
 import codechicken.nei.bookmark.BookmarksGridSlot;
 import codechicken.nei.recipe.Recipe.RecipeId;
@@ -43,7 +45,9 @@ public final class HoveredRecipe {
         }
 
         final Point mouseover = GuiDraw.getMousePosition();
-        final BookmarksGridSlot bookmarkSlot = ItemPanels.bookmarkPanel.getSlotMouseOver(mouseover.x, mouseover.y);
+        final BookmarksGridSlot bookmarkSlot = isShown(ItemPanels.bookmarkPanel)
+                ? ItemPanels.bookmarkPanel.getSlotMouseOver(mouseover.x, mouseover.y)
+                : null;
 
         if (bookmarkSlot != null) {
 
@@ -54,14 +58,18 @@ public final class HoveredRecipe {
             return favorite(stackover, Source.BOOKMARK);
         }
 
-        ItemsGridSlot itemSlot = ItemPanels.itemPanel.getSlotMouseOver(mouseover.x, mouseover.y);
+        ItemsGridSlot itemSlot = null;
 
-        if (itemSlot == null) {
-            itemSlot = ItemPanels.itemPanel.historyPanel.getSlotMouseOver(mouseover.x, mouseover.y);
-        }
+        if (isShown(ItemPanels.itemPanel)) {
+            itemSlot = ItemPanels.itemPanel.getSlotMouseOver(mouseover.x, mouseover.y);
 
-        if (itemSlot == null) {
-            itemSlot = ItemPanels.itemPanel.craftablesPanel.getSlotMouseOver(mouseover.x, mouseover.y);
+            if (itemSlot == null) {
+                itemSlot = ItemPanels.itemPanel.historyPanel.getSlotMouseOver(mouseover.x, mouseover.y);
+            }
+
+            if (itemSlot == null) {
+                itemSlot = ItemPanels.itemPanel.craftablesPanel.getSlotMouseOver(mouseover.x, mouseover.y);
+            }
         }
 
         if (itemSlot != null) {
@@ -78,6 +86,14 @@ public final class HoveredRecipe {
         }
 
         return favorite(stackover, Source.OTHER);
+    }
+
+    /**
+     * A screen that hides NEI, like the crafting tree, can cover a panel that keeps its slots: hovering there must not
+     * show the recipe of a hidden bookmark or item.
+     */
+    private static boolean isShown(PanelWidget<?> panel) {
+        return !NEIClientConfig.isHidden() && panel.isVisible();
     }
 
     private static HoveredRecipe favorite(ItemStack stackover, Source source) {
