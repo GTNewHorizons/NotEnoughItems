@@ -59,9 +59,11 @@ import codechicken.nei.config.preset.GuiPresetList;
 import codechicken.nei.event.NEIConfigsLoadedEvent;
 import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.moboverlay.MobOverlayStyle;
+import codechicken.nei.recipe.HandlerInfo;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
+import codechicken.nei.recipe.RecipeSorting;
 import codechicken.nei.util.ItemUntranslator;
 import codechicken.obfuscator.ObfuscationRun;
 
@@ -254,6 +256,9 @@ public class NEIClientConfig {
                 .setComment("JEI Style Recipe Catalysts (0 - none, 1 - grid, 2 - scroll)").getIntValue(1);
         API.addOption(new OptionCycled("inventory.guirecipe.jeiStyleRecipeCatalyst", 3, true));
 
+        tag.getTag("inventory.guirecipe.recipeOptions").setComment("Show recipe options panel").getBooleanValue(true);
+        API.addOption(new OptionToggleButton("inventory.guirecipe.recipeOptions", true));
+
         tag.getTag("inventory.guirecipe.cycledIngredientsTooltip").setComment("Show cycled ingredients tooltip")
                 .getBooleanValue(true);
         API.addOption(new OptionToggleButton("inventory.guirecipe.cycledIngredientsTooltip", true));
@@ -261,6 +266,10 @@ public class NEIClientConfig {
         tag.getTag("inventory.guirecipe.itemPresenceOverlay").setComment("Item presence overlay on ?-hover")
                 .getIntValue(1);
         API.addOption(new OptionCycled("inventory.guirecipe.itemPresenceOverlay", 3, true));
+
+        tag.getTag("inventory.guirecipe.itemPresenceIconPosition").setComment("Item presence icon position in slot")
+                .getIntValue(3);
+        API.addOption(new OptionCycled("inventory.guirecipe.itemPresenceIconPosition", 5, true));
 
         tag.getTag("inventory.guirecipe.slotHighlightPresent").setComment("Highlight Present Item")
                 .getBooleanValue(true);
@@ -270,8 +279,19 @@ public class NEIClientConfig {
                 .getBooleanValue(false);
         API.addOption(new OptionToggleButton("inventory.guirecipe.infiniteScroll", true));
 
+        tag.getTag("inventory.guirecipe.evenRecipeSpacing").setComment("Spread recipes evenly across the page height")
+                .getBooleanValue(true);
+        API.addOption(new OptionToggleButton("inventory.guirecipe.evenRecipeSpacing", true));
+
+        tag.getTag("inventory.guirecipe.topMargin").setComment("Recipe GUI Top Margin").getIntValue(0);
+        API.addOption(new OptionIntegerField("inventory.guirecipe.topMargin", 0, 200));
+
         tag.getTag("inventory.guirecipe.maxHeight").setComment("Recipe GUI Max Height").getIntValue(370);
         API.addOption(new OptionIntegerField("inventory.guirecipe.maxHeight", 166, 4000));
+
+        tag.getTag("inventory.guirecipe.minWidth").setComment("Recipe GUI Min Width")
+                .getIntValue(HandlerInfo.DEFAULT_WIDTH);
+        API.addOption(new OptionIntegerField("inventory.guirecipe.minWidth", HandlerInfo.DEFAULT_WIDTH, 4000));
 
         tag.getTag("inventory.guirecipe.shiftOverlayRecipe")
                 .setComment("Require holding shift to move items when overlaying recipe").getBooleanValue(true);
@@ -1060,6 +1080,7 @@ public class NEIClientConfig {
             NEIController.load();
             BookmarkContainerInfo.load();
             InformationHandler.load();
+            RecipeSorting.load();
             mainNEIConfigLoaded = true;
 
             new Thread("NEI Plugin Loader") {
@@ -1182,12 +1203,20 @@ public class NEIClientConfig {
         return getIntSetting("inventory.guirecipe.itemPresenceOverlay");
     }
 
+    public static int itemPresenceIconPosition() {
+        return getIntSetting("inventory.guirecipe.itemPresenceIconPosition");
+    }
+
     public static boolean isSlotHighlightPresent() {
         return getBooleanSetting("inventory.guirecipe.slotHighlightPresent");
     }
 
     public static int getJEIStyleRecipeCatalysts() {
         return getIntSetting("inventory.guirecipe.jeiStyleRecipeCatalyst");
+    }
+
+    public static boolean isRecipeOptionsEnabled() {
+        return getBooleanSetting("inventory.guirecipe.recipeOptions");
     }
 
     public static boolean ignorePotionOverlap() {
