@@ -7,21 +7,14 @@ import org.lwjgl.opengl.GL11;
 import com.github.bsideup.jabel.Desugar;
 
 /**
- * {@code MobOverlayCull} is a vertical cylinder with a half-height equal to the radius. The mob overlay renders a mark
- * only inside the cylinder. Angelica doesn't render terrain past {@link #readCullDistance}, and where terrain isn't
- * rendered, a mark behind the terrain passes the depth test.
+ * A mark where Angelica doesn't render terrain passes the depth test, so a player would see the mark through the
+ * unrendered blocks. To keep each mark on terrain that Angelica renders, the mob overlay has marks only inside a
+ * {@code MobOverlayCull}.
  */
 @Desugar
 public record MobOverlayCull(double centreX, double centreY, double centreZ, double radius) {
 
-    /**
-     * Angelica renders a terrain section when the horizontal distance and the vertical distance from the camera to the
-     * nearest point of the section are less than both the render distance and the fog end. When a shader pack is
-     * active, Angelica doesn't test the fog end, and the overlay leaves out marks on rendered terrain past the fog end.
-     */
     public static double readCullDistance() {
-        // Celeritas renders terrain up to `glGetInteger(GL_FOG_END) + 0.5` blocks away. `glGetInteger()` rounds the fog
-        // end to the nearest integer, and `Math.floor()` of the fog end is at most the rounded fog end.
         final double fogDistance = Math.floor(GL11.glGetFloat(GL11.GL_FOG_END)) + 0.5;
         return Math.min(
                 Minecraft.getMinecraft().gameSettings.renderDistanceChunks * MobOverlayScan.CHUNK_WIDTH,
