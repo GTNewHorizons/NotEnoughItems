@@ -145,7 +145,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final int minY = MOB_OVERLAY_SCAN.getMinY();
         final int width = MOB_OVERLAY_SCAN.getWidth();
         final int height = MOB_OVERLAY_SCAN.getHeight();
-        final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, minY + height - 1);
+        final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, minY + height);
         if (cover == MobOverlayCull.ChunkCover.OUTSIDE) return false;
 
         final int firstBoxX = Math.max(cornerX - minX, 0);

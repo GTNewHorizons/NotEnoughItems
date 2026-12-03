@@ -80,7 +80,7 @@ class MobOverlayCullTest {
                 final int chunkZ = ((int) Math.floor(cull.centreZ()) >> 4) + random.nextInt(2 * chunkSpread)
                         - chunkSpread;
                 final int minY = (int) Math.floor(cull.centreY()) - random.nextInt((int) cull.radius() + 4);
-                final int maxY = minY + random.nextInt(24);
+                final int maxY = minY + 1 + random.nextInt(24);
                 final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, maxY);
                 coverCounts[cover.ordinal()]++;
                 assertCoverMatchesCells(cull, cover, chunkX, chunkZ, minY, maxY);
@@ -132,7 +132,7 @@ class MobOverlayCullTest {
         boolean hasOutsideCell = false;
         for (int x = chunkX << 4; x < (chunkX + 1) << 4; x++) {
             for (int z = chunkZ << 4; z < (chunkZ + 1) << 4; z++) {
-                for (int y = minY; y <= maxY; y++) {
+                for (int y = minY; y < maxY; y++) {
                     if (cull.containsCell(x, y, z)) {
                         hasInsideCell = true;
                     } else {

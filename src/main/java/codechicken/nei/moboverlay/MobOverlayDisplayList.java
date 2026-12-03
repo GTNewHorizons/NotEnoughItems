@@ -66,7 +66,7 @@ public final class MobOverlayDisplayList {
     public boolean beginChunk(MobOverlayScan scan, int chunkX, int chunkZ) {
         final int chunk = scan.findChunk(chunkX, chunkZ);
         final int chunkVersion = scan.readChunkVersion(chunkX, chunkZ);
-        final boolean isCut = cull.classifyChunk(chunkX, chunkZ, scan.getMinY(), scan.getMinY() + scan.getHeight() - 1)
+        final boolean isCut = cull.classifyChunk(chunkX, chunkZ, scan.getMinY(), scan.getMinY() + scan.getHeight())
                 != MobOverlayCull.ChunkCover.INSIDE;
         final boolean isCutChanged = isCullChanged && (isCutByCull[chunk] || isCut);
         if (isCompiled[chunk] && compiledChunkVersion[chunk] == chunkVersion && !isCutChanged) return false;

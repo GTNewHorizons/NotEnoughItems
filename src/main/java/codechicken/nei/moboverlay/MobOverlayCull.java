@@ -16,11 +16,12 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
 
     /**
      * Angelica renders a terrain section when the horizontal distance and the vertical distance from the camera to the
-     * nearest point of the section are less than this distance. When a shader pack is active, Angelica renders terrain
-     * past the fog end, and this distance can be shorter than the distance of Angelica.
+     * nearest point of the section are less than both the render distance and the fog end. When a shader pack is
+     * active, Angelica doesn't test the fog end, and the overlay leaves out marks on rendered terrain past the fog end.
      */
     public static double readCullDistance() {
-        // Celeritas reads GL_FOG_END with glGetInteger() and adds half a block. Math.floor() is at most that integer
+        // Celeritas renders terrain up to `glGetInteger(GL_FOG_END) + 0.5` blocks away. `glGetInteger()` rounds the fog
+        // end to the nearest integer, and `Math.floor()` of the fog end is at most the rounded fog end.
         final double fogDistance = Math.floor(GL11.glGetFloat(GL11.GL_FOG_END)) + 0.5;
         return Math.min(
                 Minecraft.getMinecraft().gameSettings.renderDistanceChunks * MobOverlayScan.CHUNK_WIDTH,
@@ -37,8 +38,8 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
     }
 
     public boolean isInside(double cameraX, double cameraY, double cameraZ, double cullDistance) {
-        // a cull with a radius of 0 doesn't contain a cell
-        if (radius == 0) return true;
+        final boolean isEmpty = radius == 0;
+        if (isEmpty) return true;
 
         final double horizontalDistance = Math.hypot(centreX - cameraX, centreZ - cameraZ);
         return horizontalDistance + radius <= cullDistance && Math.abs(centreY - cameraY) + radius <= cullDistance;
@@ -53,18 +54,17 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
         return containsBox(x, y, z, x + 1, y + 1, z + 1);
     }
 
-    /** {@code minY} and {@code maxY} are the lowest and the highest cell of the chunk column. */
     public ChunkCover classifyChunk(int chunkX, int chunkZ, int minY, int maxY) {
         final int minX = chunkX << MobOverlayScan.CHUNK_SHIFT;
         final int minZ = chunkZ << MobOverlayScan.CHUNK_SHIFT;
         final int maxX = minX + MobOverlayScan.CHUNK_WIDTH;
         final int maxZ = minZ + MobOverlayScan.CHUNK_WIDTH;
-        if (containsBox(minX, minY, minZ, maxX, maxY + 1, maxZ)) return ChunkCover.INSIDE;
+        if (containsBox(minX, minY, minZ, maxX, maxY, maxZ)) return ChunkCover.INSIDE;
 
         final double nearestX = computeNearest(minX, maxX, centreX);
         final double nearestZ = computeNearest(minZ, maxZ, centreZ);
         final boolean isApart = nearestX * nearestX + nearestZ * nearestZ >= radius * radius
-                || computeNearest(minY, maxY + 1, centreY) >= radius;
+                || computeNearest(minY, maxY, centreY) >= radius;
         return isApart ? ChunkCover.OUTSIDE : ChunkCover.CROSSING;
     }
 
