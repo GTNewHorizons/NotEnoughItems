@@ -36,7 +36,7 @@ public final class MobOverlayFace {
 
     public boolean isJoined(int offsetX, int offsetZ) {
         final byte neighbourMode = neighbourModes[indexNeighbour(offsetX, offsetZ)];
-        // `MobOverlayStyle.CONNECTED` doesn't outline the edge of the scan
+        // `MobOverlayStyle.CONNECTED` doesn't outline the outside edge of the scan
         return neighbourMode == neighbourModes[indexNeighbour(0, 0)] || neighbourMode == OUTSIDE_SCAN;
     }
 
@@ -45,18 +45,6 @@ public final class MobOverlayFace {
         addVertex(0, 1);
         addVertex(1, 1);
         addVertex(1, 0);
-    }
-
-    /** Add one cell of a 3 x 3 grid over the face. The outer rows and columns of the grid are {@code width} wide. */
-    public void addCell(int offsetX, int offsetZ, double width) {
-        final double west = computeCellStart(offsetX, width);
-        final double east = 1 - computeCellStart(-offsetX, width);
-        final double north = computeCellStart(offsetZ, width);
-        final double south = 1 - computeCellStart(-offsetZ, width);
-        addVertex(west, north);
-        addVertex(west, south);
-        addVertex(east, south);
-        addVertex(east, north);
     }
 
     /** The texture is upright to a player facing north (-z). */
@@ -78,10 +66,5 @@ public final class MobOverlayFace {
 
     private static int indexNeighbour(int offsetX, int offsetZ) {
         return (offsetX + 1) * NEIGHBOURHOOD_SIZE + offsetZ + 1;
-    }
-
-    private static double computeCellStart(int offset, double width) {
-        if (offset < 0) return 0;
-        return offset == 0 ? width : 1 - width;
     }
 }

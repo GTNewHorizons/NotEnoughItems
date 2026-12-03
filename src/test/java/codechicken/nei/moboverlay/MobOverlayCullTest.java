@@ -168,7 +168,6 @@ class MobOverlayCullTest {
         return cases;
     }
 
-    // the test source set doesn't have the `@Desugar` annotation of Jabel, so `CullCase` isn't a record
     private static final class CullCase {
 
         private final double cameraX;

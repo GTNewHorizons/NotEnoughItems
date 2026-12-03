@@ -1,6 +1,5 @@
 package codechicken.nei.moboverlay;
 
-import java.util.Locale;
 import java.util.StringJoiner;
 
 import javax.annotation.Nullable;
@@ -9,14 +8,11 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
-/**
- * Each style is a mark drawn on every block where mobs can spawn. {@code world.overlays.mobOverlayStyle} is saved as
- * {@link #formatName()}.
- */
+/** Styles are marks drawn on blocks where mobs can spawn. */
 public enum MobOverlayStyle {
 
     /** NEI's original cross from corner to corner. */
-    X(GL11.GL_LINES) {
+    X("x", GL11.GL_LINES) {
 
         @Override
         public void addVertices(MobOverlayFace face) {
@@ -28,27 +24,48 @@ public enum MobOverlayStyle {
     },
 
     /** A light tint and a stronger connected-texture outline around each area of one spawn mode. */
-    CONNECTED(GL11.GL_QUADS) {
+    CONNECTED("connected", GL11.GL_QUADS) {
 
         @Override
         public void addVertices(MobOverlayFace face) {
-            final double OUTLINE_WIDTH = 1.0 / 16;
             face.addFullFace();
             face.applyColor(Colouring.OVERLAY, MARK_ALPHA);
             for (int offsetX = -1; offsetX <= 1; offsetX++) {
                 for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                    // a corner cell is drawn when either edge next to the corner is outlined or when the corner is an
-                    // inside corner
+                    // a corner subcell is drawn when either edge next to the corner is outlined or when the corner is
+                    // an inside corner
                     final boolean isOutline = !(face.isJoined(offsetX, offsetZ) && face.isJoined(offsetX, 0)
                             && face.isJoined(0, offsetZ));
-                    if (isOutline) face.addCell(offsetX, offsetZ, OUTLINE_WIDTH);
+                    if (isOutline) addSubcell(face, offsetX, offsetZ);
                 }
             }
+        }
+
+        /**
+         * {@code CONNECTED} splits the top face into 9 subcells in a grid of 3 x 3. Each of the 8 outer subcells
+         * reaches {@code OUTLINE_WIDTH} blocks in from the edge of the face, and the centre subcell fills the rest of
+         * the face.
+         */
+        private void addSubcell(MobOverlayFace face, int offsetX, int offsetZ) {
+            final double west = computeSubcellStart(offsetX);
+            final double east = 1 - computeSubcellStart(-offsetX);
+            final double north = computeSubcellStart(offsetZ);
+            final double south = 1 - computeSubcellStart(-offsetZ);
+            face.addVertex(west, north);
+            face.addVertex(west, south);
+            face.addVertex(east, south);
+            face.addVertex(east, north);
+        }
+
+        private double computeSubcellStart(int offset) {
+            final double OUTLINE_WIDTH = 1.0 / 16;
+            if (offset < 0) return 0;
+            return offset == 0 ? OUTLINE_WIDTH : 1 - OUTLINE_WIDTH;
         }
     },
 
     /** A small square in the middle of an untinted block. */
-    SQUARE(GL11.GL_QUADS) {
+    SQUARE("square", GL11.GL_QUADS) {
 
         @Override
         public void addVertices(MobOverlayFace face) {
@@ -80,16 +97,19 @@ public enum MobOverlayStyle {
     @Nullable
     public final ResourceLocation texture;
     public final Colouring colouring;
+    private final String configName;
 
-    MobOverlayStyle(int glMode) {
+    MobOverlayStyle(String configName, int glMode) {
+        this.configName = configName;
         this.glMode = glMode;
         this.texture = null;
         this.colouring = Colouring.OVERLAY;
     }
 
-    MobOverlayStyle(String textureName, Colouring colouring) {
+    MobOverlayStyle(String configName, Colouring colouring) {
+        this.configName = configName;
         this.glMode = GL11.GL_QUADS;
-        this.texture = new ResourceLocation("nei", "textures/overlay/" + textureName + ".png");
+        this.texture = new ResourceLocation("nei", "textures/overlay/" + configName + ".png");
         this.colouring = colouring;
     }
 
@@ -110,7 +130,7 @@ public enum MobOverlayStyle {
     }
 
     public String formatName() {
-        return name().toLowerCase(Locale.ROOT);
+        return configName;
     }
 
     public float computeAlpha() {

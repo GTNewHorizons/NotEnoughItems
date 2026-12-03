@@ -136,7 +136,6 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
     }
 
     private static boolean compileChunkFaces(MobOverlayStyle style, MobOverlayCull cull, int chunkX, int chunkZ) {
-        final int CHUNK_WIDTH = 1 << MobOverlayScan.CHUNK_SHIFT;
         final float alpha = style.computeAlpha();
         final Tessellator tessellator = Tessellator.instance;
         final int cornerX = chunkX << MobOverlayScan.CHUNK_SHIFT;
@@ -149,13 +148,17 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, minY + height - 1);
         if (cover == MobOverlayCull.ChunkCover.OUTSIDE) return false;
 
+        final int firstBoxX = Math.max(cornerX - minX, 0);
+        final int endBoxX = Math.min(cornerX + MobOverlayScan.CHUNK_WIDTH - minX, width);
+        final int firstBoxZ = Math.max(cornerZ - minZ, 0);
+        final int endBoxZ = Math.min(cornerZ + MobOverlayScan.CHUNK_WIDTH - minZ, width);
         boolean hasFaces = false;
         tessellator.startDrawing(style.glMode);
-        for (int boxX = Math.max(cornerX - minX, 0); boxX < Math.min(cornerX + CHUNK_WIDTH - minX, width); boxX++) {
-            for (int boxZ = Math.max(cornerZ - minZ, 0); boxZ < Math.min(cornerZ + CHUNK_WIDTH - minZ, width); boxZ++) {
+        for (int boxX = firstBoxX; boxX < endBoxX; boxX++) {
+            for (int boxZ = firstBoxZ; boxZ < endBoxZ; boxZ++) {
                 MOB_OVERLAY_SCAN.readColumn(boxX, boxZ, COLUMN_SPAWN_MARKS);
                 for (int boxY = 0; boxY < height; boxY++) {
-                    if (MobOverlayScan.extractSpawnMode(COLUMN_SPAWN_MARKS[boxY]) == 0) continue;
+                    if (MobOverlayScan.extractSpawnMode(COLUMN_SPAWN_MARKS[boxY]) == MobOverlayScan.NO_SPAWN) continue;
                     if (cover == MobOverlayCull.ChunkCover.CROSSING
                             && !cull.containsCell(minX + boxX, minY + boxY, minZ + boxZ)) {
                         continue;
@@ -219,7 +222,9 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         }
     }
 
-    /** Undo the GL state changes of {@link #beginMobOverlayDraw}, except the texture binding. */
+    /**
+     * {@code endMobOverlayDraw()} undoes each GL state change of {@link #beginMobOverlayDraw} but the texture binding.
+     */
     private static void endMobOverlayDraw() {
         GL11.glDepthMask(true);
         GL11.glEnable(GL11.GL_LIGHTING);

@@ -18,12 +18,14 @@ import net.minecraft.world.chunk.Chunk;
 import codechicken.lib.math.MathHelper;
 
 /**
- * {@code MobOverlayScan} has the spawn modes of the blocks in a box around the player. {@link #update} scans the blocks
- * that enter the box, the columns of block and light changes, and a slice of the box on each tick.
+ * {@code MobOverlayScan} has spawn marks of blocks in a box around the player. A cell is the position of one block in
+ * the box.
  */
 public final class MobOverlayScan {
 
+    public static final byte NO_SPAWN = 0;
     public static final byte NIGHT_ONLY = 1;
+    public static final byte ANY_TIME = 2;
     public static final int MIN_RADIUS = 8;
     public static final int MAX_RADIUS = 64;
     public static final int DEFAULT_RADIUS = 32;
@@ -31,6 +33,7 @@ public final class MobOverlayScan {
     public static final int MAX_VERTICAL_RADIUS = 64;
     public static final int DEFAULT_VERTICAL_RADIUS = 16;
     public static final int CHUNK_SHIFT = 4;
+    public static final int CHUNK_WIDTH = 1 << CHUNK_SHIFT;
     private static final int RECENTRE_DISTANCE = 4;
     private static final int VERTICAL_RECENTRE_DISTANCE = 2;
     private static final int RESCAN_TICKS = 40;
@@ -44,8 +47,7 @@ public final class MobOverlayScan {
     private int verticalRadius;
     private int width;
     private int height;
-    // A ring buffer over the box. `findCell()` returns the index of a block's spawn mark. A spawn mark has the spawn
-    // mode in the bits of `SPAWN_MODE_MASK`, and `Column.readCoverTop()` shifted left by `COVER_TOP_SHIFT`.
+    // a ring buffer over the box. `findCell()` returns the index of a block's spawn mark
     private byte[] spawnMarks = new byte[0];
     private boolean[] isColumnDirty = new boolean[0];
     private boolean hasDirtyColumns;
@@ -55,8 +57,6 @@ public final class MobOverlayScan {
     private int nextRescanColumn;
     private int version;
     private int chunkWidth;
-    // a chunk column's version changes on a full scan, when a cell in or beside the chunk column changes, and when an
-    // edge of the box moves through the chunk column
     private int[] chunkVersions = new int[0];
     private int lastChunkVersion;
     private boolean hasSpawnMarks;
@@ -82,8 +82,13 @@ public final class MobOverlayScan {
     }
 
     /**
-     * Scan every column in this call after {@link #clear}, a change of either radius, a world change, or a move of
-     * {@link #getWidth} blocks or more across or {@link #getHeight} blocks or more up or down.
+     * {@code update()} scans every column after one of these:
+     * <ul>
+     * <li>{@link #clear}</li>
+     * <li>a change of {@code newRadius} or {@code newVerticalRadius}</li>
+     * <li>a world change</li>
+     * <li>a move of {@link #getWidth} blocks or more across, or {@link #getHeight} blocks or more up or down</li>
+     * </ul>
      */
     public void update(Entity entity, int newRadius, int newVerticalRadius) {
         final World world = entity.worldObj;
@@ -158,6 +163,14 @@ public final class MobOverlayScan {
         return (minZ + width - 1) >> CHUNK_SHIFT;
     }
 
+    /**
+     * The version of a chunk column changes:
+     * <ul>
+     * <li>on a full scan</li>
+     * <li>when a spawn mark in or beside the chunk column changes</li>
+     * <li>when an edge of the box moves through the chunk column</li>
+     * </ul>
+     */
     public int readChunkVersion(int chunkX, int chunkZ) {
         return chunkVersions[findChunk(chunkX, chunkZ)];
     }
@@ -285,7 +298,6 @@ public final class MobOverlayScan {
         return isChanged;
     }
 
-    /** @return whether a spawn mode or the top of a flat block changed */
     private boolean scanColumn(int x, int z) {
         column.moveTo(x, z);
         isColumnDirty[findColumn(x, z)] = false;
@@ -360,6 +372,8 @@ public final class MobOverlayScan {
         private final AxisAlignedBB spawnBox = AxisAlignedBB.getBoundingBox(0, 0, 0, 0, 0, 0);
         private int x;
         private int z;
+        private int localX;
+        private int localZ;
         private Chunk chunk;
         private int topY;
         private boolean canBiomeSpawn;
@@ -367,24 +381,26 @@ public final class MobOverlayScan {
         private void moveTo(int newX, int newZ) {
             x = newX;
             z = newZ;
+            localX = x & (CHUNK_WIDTH - 1);
+            localZ = z & (CHUNK_WIDTH - 1);
             final BiomeGenBase biome = scannedWorld.getBiomeGenForCoords(x, z);
             canBiomeSpawn = !biome.getSpawnableList(EnumCreatureType.monster).isEmpty()
                     && biome.getSpawningChance() > 0;
             chunk = scannedWorld.getChunkFromBlockCoords(x, z);
-            // `getHeightValue()` skips blocks with a light opacity of 0. A mob can spawn on some of these blocks, such
-            // as Tinkers' Construct slime grass, a hopper or a full snow block. Search for the highest non-air block
+            // `Chunk.getHeightValue()` would skip a block with a light opacity of 0. A mob can spawn on Tinkers'
+            // Construct slime grass, a hopper or a full snow block, and each of these blocks has a light opacity of 0.
             final int SECTION_HEIGHT = 16;
             int y = Math.min(minY + height - 1, chunk.getTopFilledSegment() + SECTION_HEIGHT - 1);
-            while (y >= minY && chunk.getBlock(x & 15, y, z & 15).isAir(chunk.worldObj, x, y, z)) y--;
+            while (y >= minY && chunk.getBlock(localX, y, localZ).isAir(chunk.worldObj, x, y, z)) y--;
             topY = y + 1;
         }
 
-        /** @return whether a spawn mode or the top of a flat block changed */
+        /** @return whether a spawn mark changed */
         private boolean scan(int fromY, int toY) {
             boolean isChanged = false;
             for (int y = fromY; y < toY; y++) {
-                final int spawnMode = canBiomeSpawn && y <= topY ? getSpawnMode(y) : 0;
-                final byte spawnMark = (byte) (spawnMode == 0 ? 0 : spawnMode | (readCoverTop(y) << COVER_TOP_SHIFT));
+                final byte spawnMode = canBiomeSpawn && y <= topY ? getSpawnMode(y) : NO_SPAWN;
+                final byte spawnMark = spawnMode == NO_SPAWN ? NO_SPAWN : createSpawnMark(spawnMode, readCoverTop(y));
                 final int cell = findCell(x, y, z);
                 isChanged |= spawnMarks[cell] != spawnMark;
                 spawnMarks[cell] = spawnMark;
@@ -392,18 +408,23 @@ public final class MobOverlayScan {
             return isChanged;
         }
 
+        private byte createSpawnMark(byte spawnMode, int coverTop) {
+            return (byte) (spawnMode | (coverTop << COVER_TOP_SHIFT));
+        }
+
         private byte getSpawnMode(int y) {
+            final int MIN_SAFE_LIGHT = 8;
             if (y >= chunk.worldObj.getHeight()) {
-                return 0;
+                return NO_SPAWN;
             }
 
-            // vanilla `SpawnerAnimals.canCreatureTypeSpawnAtLocation()` rejects a normal cube in the cell (such as the
-            // inside of a stone block). Test the block before the light read
-            if (chunk.getBlock(x & 15, y, z & 15).isNormalCube()) return 0;
+            // Vanilla `SpawnerAnimals.canCreatureTypeSpawnAtLocation()` rejects a normal cube in the cell (such as the
+            // inside of a stone block). This test skips the light reads and spawn test for such a cell.
+            if (chunk.getBlock(localX, y, localZ).isNormalCube()) return NO_SPAWN;
 
-            if (chunk.getSavedLightValue(EnumSkyBlock.Block, x & 15, y, z & 15) >= 8 || !SpawnerAnimals
+            if (chunk.getSavedLightValue(EnumSkyBlock.Block, localX, y, localZ) >= MIN_SAFE_LIGHT || !SpawnerAnimals
                     .canCreatureTypeSpawnAtLocation(EnumCreatureType.monster, chunk.worldObj, x, y, z)) {
-                return 0;
+                return NO_SPAWN;
             }
 
             // the size of a zombie, a creeper and a skeleton that is not a wither skeleton. A taller or wider monster,
@@ -418,19 +439,20 @@ public final class MobOverlayScan {
             spawnBox.maxZ = z + 0.5 + MOB_WIDTH / 2;
             if (!chunk.worldObj.getCollidingBoundingBoxes(dummyEntity, spawnBox).isEmpty()
                     || chunk.worldObj.isAnyLiquid(spawnBox)) {
-                return 0;
+                return NO_SPAWN;
             }
 
-            return (byte) (chunk.getSavedLightValue(EnumSkyBlock.Sky, x & 15, y, z & 15) >= 8 ? 1 : 2);
+            return chunk.getSavedLightValue(EnumSkyBlock.Sky, localX, y, localZ) >= MIN_SAFE_LIGHT ? NIGHT_ONLY
+                    : ANY_TIME;
         }
 
         private int readCoverTop(int y) {
             final double MAX_COVER_TOP = 0.25;
-            final Block block = chunk.getBlock(x & 15, y, z & 15);
+            final Block block = chunk.getBlock(localX, y, localZ);
             block.setBlockBoundsBasedOnState(chunk.worldObj, x, y, z);
             final double top = block.getBlockBoundsMaxY();
-            // a mark on the bounds of a plant or a sloped rail would float above most of the block. Keep the mark at
-            // the floor for a tall block
+            // A mark on the bounds of a plant or a sloped rail would float above most of the block, so `readCoverTop()`
+            // returns 0 for a block taller than `MAX_COVER_TOP`.
             return top > MAX_COVER_TOP ? 0 : (int) Math.ceil(top * COVER_TOP_STEPS);
         }
     }

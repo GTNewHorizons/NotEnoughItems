@@ -20,10 +20,11 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
      * past the fog end, and this distance can be shorter than the distance of Angelica.
      */
     public static double readCullDistance() {
-        final int CHUNK_WIDTH = 16;
         // Celeritas reads GL_FOG_END with glGetInteger() and adds half a block. Math.floor() is at most that integer
         final double fogDistance = Math.floor(GL11.glGetFloat(GL11.GL_FOG_END)) + 0.5;
-        return Math.min(Minecraft.getMinecraft().gameSettings.renderDistanceChunks * CHUNK_WIDTH, fogDistance);
+        return Math.min(
+                Minecraft.getMinecraft().gameSettings.renderDistanceChunks * MobOverlayScan.CHUNK_WIDTH,
+                fogDistance);
     }
 
     /**
@@ -56,8 +57,8 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
     public ChunkCover classifyChunk(int chunkX, int chunkZ, int minY, int maxY) {
         final int minX = chunkX << MobOverlayScan.CHUNK_SHIFT;
         final int minZ = chunkZ << MobOverlayScan.CHUNK_SHIFT;
-        final int maxX = minX + (1 << MobOverlayScan.CHUNK_SHIFT);
-        final int maxZ = minZ + (1 << MobOverlayScan.CHUNK_SHIFT);
+        final int maxX = minX + MobOverlayScan.CHUNK_WIDTH;
+        final int maxZ = minZ + MobOverlayScan.CHUNK_WIDTH;
         if (containsBox(minX, minY, minZ, maxX, maxY + 1, maxZ)) return ChunkCover.INSIDE;
 
         final double nearestX = computeNearest(minX, maxX, centreX);
