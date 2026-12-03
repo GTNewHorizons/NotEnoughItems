@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.util.concurrent.Callable;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ChatComponentText;
@@ -16,6 +17,7 @@ import org.lwjgl.opengl.GL11;
 import com.cardinalstar.cubicchunks.world.api.IMinMaxHeight;
 
 import codechicken.nei.KeyManager.IKeyStateTracker;
+import codechicken.nei.moboverlay.MobOverlayCull;
 import codechicken.nei.moboverlay.MobOverlayDisplayList;
 import codechicken.nei.moboverlay.MobOverlayFace;
 import codechicken.nei.moboverlay.MobOverlayScan;
@@ -79,12 +81,12 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthFunc(GL11.GL_LEQUAL);
         renderChunkBounds(entity, intOffsetX, intOffsetY, intOffsetZ);
-        renderMobSpawnOverlay(entity, intOffsetX, intOffsetY, intOffsetZ);
+        renderMobSpawnOverlay(entity, interpPosX, interpPosY, interpPosZ);
         GL11.glPopMatrix();
         GL11.glPopAttrib();
     }
 
-    private static void renderMobSpawnOverlay(Entity entity, int intOffsetX, int intOffsetY, int intOffsetZ) {
+    private static void renderMobSpawnOverlay(Entity entity, double interpPosX, double interpPosY, double interpPosZ) {
         if (mobOverlay == 0) {
             MOB_OVERLAY_SCAN.clear();
             MOB_OVERLAY_LIST.delete();
@@ -98,28 +100,41 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final MobOverlayStyle style = MobOverlayStyle
                 .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
         final long worldTicks = entity.worldObj.getTotalWorldTime();
-        if (MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getModesVersion(), style, worldTicks)) {
-            compileMobOverlayList(style, worldTicks);
+        // `ActiveRenderInfo.objectX` is the offset of the camera from the eye, such as the offset of a third-person
+        // camera
+        final double cameraX = interpPosX + ActiveRenderInfo.objectX;
+        final double cameraY = interpPosY + entity.getEyeHeight() + ActiveRenderInfo.objectY;
+        final double cameraZ = interpPosZ + ActiveRenderInfo.objectZ;
+        final double cullDistance = MobOverlayCull.readCullDistance();
+        final MobOverlayCull cull = MOB_OVERLAY_LIST.getCull();
+        final boolean isCullUnsafe = cull == null || !cull.isInside(cameraX, cameraY, cameraZ, cullDistance);
+        final boolean isCullShort = !isCullUnsafe && cull.isShortOf(cullDistance);
+        if (isCullUnsafe
+                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getModesVersion(), style, worldTicks, isCullShort)) {
+            final MobOverlayCull newCull = isCullUnsafe || isCullShort
+                    ? MobOverlayCull.createAround(cameraX, cameraY, cameraZ, cullDistance)
+                    : cull;
+            compileMobOverlayList(style, worldTicks, newCull);
         }
 
         beginMobOverlayDraw(style);
-        MOB_OVERLAY_LIST.draw(intOffsetX, intOffsetY, intOffsetZ);
+        MOB_OVERLAY_LIST.draw((int) interpPosX, (int) interpPosY, (int) interpPosZ);
         endMobOverlayDraw();
     }
 
-    private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks) {
-        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, style, worldTicks);
+    private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks, MobOverlayCull cull) {
+        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, style, worldTicks, cull);
         for (int chunkX = MOB_OVERLAY_SCAN.getMinChunkX(); chunkX <= MOB_OVERLAY_SCAN.getMaxChunkX(); chunkX++) {
             for (int chunkZ = MOB_OVERLAY_SCAN.getMinChunkZ(); chunkZ <= MOB_OVERLAY_SCAN.getMaxChunkZ(); chunkZ++) {
                 if (!MOB_OVERLAY_LIST.beginChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ)) continue;
 
-                MOB_OVERLAY_LIST.endChunk(compileChunkFaces(style, chunkX, chunkZ));
+                MOB_OVERLAY_LIST.endChunk(compileChunkFaces(style, cull, chunkX, chunkZ));
             }
         }
         MOB_OVERLAY_LIST.endCompile(MOB_OVERLAY_SCAN);
     }
 
-    private static boolean compileChunkFaces(MobOverlayStyle style, int chunkX, int chunkZ) {
+    private static boolean compileChunkFaces(MobOverlayStyle style, MobOverlayCull cull, int chunkX, int chunkZ) {
         final int CHUNK_WIDTH = 1 << MobOverlayScan.CHUNK_SHIFT;
         final float alpha = style.computeAlpha();
         final Tessellator tess = Tessellator.instance;
@@ -127,8 +142,12 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final int cornerZ = chunkZ << MobOverlayScan.CHUNK_SHIFT;
         final int minX = MOB_OVERLAY_SCAN.getMinX();
         final int minZ = MOB_OVERLAY_SCAN.getMinZ();
+        final int minY = MOB_OVERLAY_SCAN.getMinY();
         final int span = MOB_OVERLAY_SCAN.getSpan();
         final int height = MOB_OVERLAY_SCAN.getHeight();
+        final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, minY + height - 1);
+        if (cover == MobOverlayCull.ChunkCover.OUTSIDE) return false;
+
         boolean hasFaces = false;
         tess.startDrawing(style.glMode);
         for (int i = Math.max(cornerX - minX, 0); i < Math.min(cornerX + CHUNK_WIDTH - minX, span); i++) {
@@ -136,13 +155,17 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 MOB_OVERLAY_SCAN.readColumn(i, j, COLUMN_CELLS);
                 for (int k = 0; k < height; k++) {
                     if (MobOverlayScan.extractSpawnMode(COLUMN_CELLS[k]) == 0) continue;
+                    if (cover == MobOverlayCull.ChunkCover.CROSSING
+                            && !cull.containsCell(minX + i, minY + k, minZ + j)) {
+                        continue;
+                    }
 
                     MARKED_FACE.moveTo(
                             minX + i - cornerX,
                             k + MobOverlayScan.computeOverlayYOffset(COLUMN_CELLS[k]),
                             minZ + j - cornerZ);
                     if (style.hasOutline()) {
-                        loadNeighbourModes(i, k, j);
+                        loadNeighbourModes(cull, i, k, j);
                     } else {
                         MARKED_FACE.setNeighbourMode(0, 0, MobOverlayScan.extractSpawnMode(COLUMN_CELLS[k]));
                     }
@@ -173,14 +196,20 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         GL11.glDepthMask(false);
     }
 
-    private static void loadNeighbourModes(int i, int k, int j) {
+    private static void loadNeighbourModes(MobOverlayCull cull, int i, int k, int j) {
         final int span = MOB_OVERLAY_SCAN.getSpan();
         for (int offsetX = -1; offsetX <= 1; offsetX++) {
             for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
                 final int neighbourI = i + offsetX;
                 final int neighbourJ = j + offsetZ;
                 final boolean isInScan = neighbourI >= 0 && neighbourI < span && neighbourJ >= 0 && neighbourJ < span;
-                final byte spawnMode = isInScan ? MOB_OVERLAY_SCAN.readSpawnMode(neighbourI, k, neighbourJ)
+                // the outline of a cell depends on the spawn mode of each neighbour, so a neighbour past the cull is
+                // `OUTSIDE_SCAN`
+                final boolean isShown = isInScan && cull.containsCell(
+                        MOB_OVERLAY_SCAN.getMinX() + neighbourI,
+                        MOB_OVERLAY_SCAN.getMinY() + k,
+                        MOB_OVERLAY_SCAN.getMinZ() + neighbourJ);
+                final byte spawnMode = isShown ? MOB_OVERLAY_SCAN.readSpawnMode(neighbourI, k, neighbourJ)
                         : MobOverlayFace.OUTSIDE_SCAN;
                 MARKED_FACE.setNeighbourMode(offsetX, offsetZ, spawnMode);
             }

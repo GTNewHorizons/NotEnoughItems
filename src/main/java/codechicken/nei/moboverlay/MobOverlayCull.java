@@ -1,0 +1,97 @@
+package codechicken.nei.moboverlay;
+
+import net.minecraft.client.Minecraft;
+
+import org.lwjgl.opengl.GL11;
+
+import com.github.bsideup.jabel.Desugar;
+
+/**
+ * {@code MobOverlayCull} is a vertical cylinder with a half-height equal to the radius. The mob overlay renders a mark
+ * only inside the cylinder. Angelica doesn't render terrain past {@link #readCullDistance}, and where terrain isn't
+ * rendered, a mark behind the terrain passes the depth test.
+ */
+@Desugar
+public record MobOverlayCull(double centreX, double centreY, double centreZ, double radius) {
+
+    /**
+     * Angelica renders a terrain section when the horizontal distance and the vertical distance from the camera to the
+     * nearest point of the section are less than this distance. When a shader pack is active, Angelica renders terrain
+     * past the fog end, and this distance can be shorter than the distance of Angelica.
+     */
+    public static double readCullDistance() {
+        final int CHUNK_WIDTH = 16;
+        // Celeritas reads GL_FOG_END with glGetInteger() and adds half a block. Math.floor() is at most that integer
+        final double fogDistance = Math.floor(GL11.glGetFloat(GL11.GL_FOG_END)) + 0.5;
+        return Math.min(Minecraft.getMinecraft().gameSettings.renderDistanceChunks * CHUNK_WIDTH, fogDistance);
+    }
+
+    /**
+     * The cull stays inside the cylinder of {@code cullDistance} around the camera while the camera moves less than 2
+     * blocks.
+     */
+    public static MobOverlayCull createAround(double cameraX, double cameraY, double cameraZ, double cullDistance) {
+        final double radius = Math.max(0, cullDistance - computeMargin(cullDistance));
+        return new MobOverlayCull(cameraX, cameraY, cameraZ, radius);
+    }
+
+    public boolean isInside(double cameraX, double cameraY, double cameraZ, double cullDistance) {
+        // a cull with a radius of 0 doesn't contain a cell
+        if (radius == 0) return true;
+
+        final double horizontalDistance = Math.hypot(centreX - cameraX, centreZ - cameraZ);
+        return horizontalDistance + radius <= cullDistance && Math.abs(centreY - cameraY) + radius <= cullDistance;
+    }
+
+    public boolean isShortOf(double cullDistance) {
+        final double margin = computeMargin(cullDistance);
+        return cullDistance - margin - radius > margin;
+    }
+
+    public boolean containsCell(int x, int y, int z) {
+        return containsBox(x, y, z, x + 1, y + 1, z + 1);
+    }
+
+    /** {@code minY} and {@code maxY} are the lowest and the highest cell of the chunk column. */
+    public ChunkCover classifyChunk(int chunkX, int chunkZ, int minY, int maxY) {
+        final int minX = chunkX << MobOverlayScan.CHUNK_SHIFT;
+        final int minZ = chunkZ << MobOverlayScan.CHUNK_SHIFT;
+        final int maxX = minX + (1 << MobOverlayScan.CHUNK_SHIFT);
+        final int maxZ = minZ + (1 << MobOverlayScan.CHUNK_SHIFT);
+        if (containsBox(minX, minY, minZ, maxX, maxY + 1, maxZ)) return ChunkCover.INSIDE;
+
+        final double nearestX = computeNearest(minX, maxX, centreX);
+        final double nearestZ = computeNearest(minZ, maxZ, centreZ);
+        final boolean isApart = nearestX * nearestX + nearestZ * nearestZ >= radius * radius
+                || computeNearest(minY, maxY + 1, centreY) >= radius;
+        return isApart ? ChunkCover.OUTSIDE : ChunkCover.CROSSING;
+    }
+
+    private boolean containsBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        final double farthestX = computeFarthest(minX, maxX, centreX);
+        final double farthestZ = computeFarthest(minZ, maxZ, centreZ);
+        return farthestX * farthestX + farthestZ * farthestZ < radius * radius
+                && computeFarthest(minY, maxY, centreY) < radius;
+    }
+
+    private static double computeMargin(double cullDistance) {
+        final double MIN_MARGIN = 2;
+        final double MARGIN_SHARE = 1.0 / 8;
+        return Math.max(MIN_MARGIN, cullDistance * MARGIN_SHARE);
+    }
+
+    private static double computeFarthest(int min, int max, double centre) {
+        return Math.max(Math.abs(min - centre), Math.abs(max - centre));
+    }
+
+    private static double computeNearest(int min, int max, double centre) {
+        return Math.max(0, Math.max(min - centre, centre - max));
+    }
+
+    /** {@link #classifyChunk} returns the part of a chunk column inside the cull. */
+    public enum ChunkCover {
+        INSIDE,
+        OUTSIDE,
+        CROSSING
+    }
+}
