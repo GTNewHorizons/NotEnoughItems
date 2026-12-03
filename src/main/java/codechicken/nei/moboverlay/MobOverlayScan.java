@@ -103,7 +103,8 @@ public final class MobOverlayScan {
         final int centreZ = MathHelper.floor_double(entity.posZ);
         final boolean isNearBox = Math.abs(centreX - radius - minX) < width && Math.abs(centreZ - radius - minZ) < width
                 && Math.abs(centreY - verticalRadius - minY) < height;
-        if (!(hasSpawnMarks && world == scannedWorld && isNearBox)) {
+        final boolean needsFullScan = !hasSpawnMarks || world != scannedWorld || !isNearBox;
+        if (needsFullScan) {
             if (world != scannedWorld) watchWorld(world);
             scanFullBox(centreX, centreY, centreZ);
             return;

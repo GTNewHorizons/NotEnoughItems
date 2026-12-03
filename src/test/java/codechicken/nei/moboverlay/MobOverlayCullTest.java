@@ -10,7 +10,7 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MobOverlayCull#containsCell} is true only for a cell inside the distance in which Angelica renders terrain.
+ * {@link MobOverlayCull#showsCell} is true only for a cell inside the distance in which Angelica renders terrain.
  */
 class MobOverlayCullTest {
 
@@ -40,7 +40,7 @@ class MobOverlayCullTest {
                             .floor(cull.centreY() + (random.nextDouble() - 0.5) * 2 * (cull.radius() + 2));
                     final int z = (int) Math
                             .floor(cull.centreZ() + (random.nextDouble() - 0.5) * 2 * (cull.radius() + 2));
-                    if (!cull.containsCell(x, y, z)) continue;
+                    if (!cull.showsCell(x, y, z)) continue;
 
                     checkedCells++;
                     assertCellInsideCullDistance(x, y, z, cameraX, cameraY, cameraZ, cullCase.cullDistance);
@@ -107,11 +107,11 @@ class MobOverlayCullTest {
     void cellReachingRadiusIsOutside() {
         final double EPSILON = 1e-9;
         // the cell from (0, 0, 0) to (1, 1, 1) reaches 1 block above the centre
-        assertFalse(new MobOverlayCull(0.5, 0, 0.5, 1).containsCell(0, 0, 0));
-        assertTrue(new MobOverlayCull(0.5, 0, 0.5, 1 + EPSILON).containsCell(0, 0, 0));
+        assertFalse(new MobOverlayCull(0.5, 0, 0.5, 1).showsCell(0, 0, 0));
+        assertTrue(new MobOverlayCull(0.5, 0, 0.5, 1 + EPSILON).showsCell(0, 0, 0));
         // the cell from (2, 0, 3) to (3, 1, 4) reaches 5 blocks from the centre, horizontally
-        assertFalse(new MobOverlayCull(0, 0.5, 0, 5).containsCell(2, 0, 3));
-        assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON).containsCell(2, 0, 3));
+        assertFalse(new MobOverlayCull(0, 0.5, 0, 5).showsCell(2, 0, 3));
+        assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON).showsCell(2, 0, 3));
     }
 
     private static void assertCellInsideCullDistance(int x, int y, int z, double cameraX, double cameraY,
@@ -135,7 +135,7 @@ class MobOverlayCullTest {
         for (int x = chunkX << 4; x < (chunkX + 1) << 4; x++) {
             for (int z = chunkZ << 4; z < (chunkZ + 1) << 4; z++) {
                 for (int y = minY; y < maxY; y++) {
-                    if (cull.containsCell(x, y, z)) {
+                    if (cull.showsCell(x, y, z)) {
                         hasInsideCell = true;
                     } else {
                         hasOutsideCell = true;

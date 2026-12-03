@@ -34,8 +34,8 @@ public enum MobOverlayStyle {
                 for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
                     // a corner subcell is drawn when either edge next to the corner is outlined or when the corner is
                     // an inside corner
-                    final boolean isOutline = !(face.isJoined(offsetX, offsetZ) && face.isJoined(offsetX, 0)
-                            && face.isJoined(0, offsetZ));
+                    final boolean isOutline = face.isEdgeOutlined(offsetX, offsetZ) || face.isEdgeOutlined(offsetX, 0)
+                            || face.isEdgeOutlined(0, offsetZ);
                     if (isOutline) addSubcell(face, offsetX, offsetZ);
                 }
             }
@@ -93,22 +93,22 @@ public enum MobOverlayStyle {
     // the square and the outline cover a small part of the block and need more opacity than the tint to stay visible
     private static final float MARK_ALPHA = 0.45F;
 
-    public final int glMode;
+    public final int glPrimitive;
     @Nullable
     public final ResourceLocation texture;
     public final Colouring colouring;
     private final String configName;
 
-    MobOverlayStyle(String configName, int glMode) {
+    MobOverlayStyle(String configName, int glPrimitive) {
         this.configName = configName;
-        this.glMode = glMode;
+        this.glPrimitive = glPrimitive;
         this.texture = null;
         this.colouring = Colouring.OVERLAY;
     }
 
     MobOverlayStyle(String configName, Colouring colouring) {
         this.configName = configName;
-        this.glMode = GL11.GL_QUADS;
+        this.glPrimitive = GL11.GL_QUADS;
         this.texture = new ResourceLocation("nei", "textures/overlay/" + configName + ".png");
         this.colouring = colouring;
     }
@@ -142,7 +142,7 @@ public enum MobOverlayStyle {
         };
     }
 
-    public boolean hasOutline() {
+    public boolean needsNeighbourSpawnModes() {
         return switch (this) {
             case CONNECTED -> true;
             case X, SQUARE, PUFFERFISH -> false;

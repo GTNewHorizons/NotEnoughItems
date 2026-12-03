@@ -63,7 +63,7 @@ public final class MobOverlayDisplayList {
         anchorZ = scan.getMinZ();
     }
 
-    public boolean beginChunk(MobOverlayScan scan, int chunkX, int chunkZ) {
+    public boolean beginStaleChunk(MobOverlayScan scan, int chunkX, int chunkZ) {
         final int chunk = scan.findChunk(chunkX, chunkZ);
         final int chunkVersion = scan.readChunkVersion(chunkX, chunkZ);
         final boolean isCut = cull.classifyChunk(chunkX, chunkZ, scan.getMinY(), scan.getMinY() + scan.getHeight())

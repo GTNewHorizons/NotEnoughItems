@@ -44,7 +44,7 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
         return computeRadius(cullDistance) - radius > computeMargin(cullDistance);
     }
 
-    public boolean containsCell(int x, int y, int z) {
+    public boolean showsCell(int x, int y, int z) {
         return containsBox(x, y, z, x + 1, y + 1, z + 1);
     }
 
