@@ -22,7 +22,7 @@ public final class MobOverlayDisplayList {
     private int anchorX;
     private int anchorY;
     private int anchorZ;
-    private int chunkSpan;
+    private int chunkWidth;
     private boolean[] isCompiled = new boolean[0];
     private boolean[] hasFaces = new boolean[0];
     private int[] compiledChunkVersion = new int[0];
@@ -30,7 +30,7 @@ public final class MobOverlayDisplayList {
     @Nullable
     private MobOverlayCull cull;
     private boolean isCullChanged;
-    private int modesVersion;
+    private int scanVersion;
     private MobOverlayStyle style;
     private long compiledTicks;
     private int compilingChunk;
@@ -40,22 +40,22 @@ public final class MobOverlayDisplayList {
         return cull;
     }
 
-    public boolean isCompileDue(int currentModesVersion, MobOverlayStyle currentStyle, long worldTicks,
+    public boolean isCompileDue(int currentScanVersion, MobOverlayStyle currentStyle, long worldTicks,
             boolean isCullShort) {
         final int MIN_COMPILE_TICKS = 5;
         if (firstListId == NO_LIST || style != currentStyle) return true;
 
         // after a dimension change or a server switch, `worldTicks` can be lower than `compiledTicks`
         final boolean isWaitOver = worldTicks - compiledTicks >= MIN_COMPILE_TICKS || worldTicks < compiledTicks;
-        return (modesVersion != currentModesVersion || isCullShort) && isWaitOver;
+        return (scanVersion != currentScanVersion || isCullShort) && isWaitOver;
     }
 
     public void beginCompile(MobOverlayScan scan, MobOverlayStyle newStyle, long worldTicks, MobOverlayCull newCull) {
-        if (chunkSpan != scan.getChunkSpan()) resize(scan.getChunkSpan());
+        if (chunkWidth != scan.getChunkWidth()) resize(scan.getChunkWidth());
         if (style != newStyle) Arrays.fill(isCompiled, false);
         isCullChanged = newCull != cull;
         cull = newCull;
-        modesVersion = scan.getModesVersion();
+        scanVersion = scan.getVersion();
         style = newStyle;
         compiledTicks = worldTicks;
         anchorX = scan.getMinX();
@@ -103,19 +103,19 @@ public final class MobOverlayDisplayList {
         GL11.glEndList();
     }
 
-    /** The model view matrix is relative to block ({@code cameraX}, {@code cameraY}, {@code cameraZ}). */
-    public void draw(int cameraX, int cameraY, int cameraZ) {
+    /** The model view matrix is relative to block ({@code originX}, {@code originY}, {@code originZ}). */
+    public void draw(int originX, int originY, int originZ) {
         GL11.glPushMatrix();
-        GL11.glTranslated(anchorX - cameraX, anchorY - cameraY, anchorZ - cameraZ);
+        GL11.glTranslated(anchorX - originX, anchorY - originY, anchorZ - originZ);
         GL11.glCallList(parentListId);
         GL11.glPopMatrix();
     }
 
-    private void resize(int newChunkSpan) {
-        final int chunkCount = newChunkSpan * newChunkSpan;
+    private void resize(int newChunkWidth) {
+        final int chunkCount = newChunkWidth * newChunkWidth;
         delete();
 
-        chunkSpan = newChunkSpan;
+        chunkWidth = newChunkWidth;
         firstListId = GLAllocation.generateDisplayLists(chunkCount + 1);
         parentListId = firstListId + chunkCount;
 
@@ -131,7 +131,7 @@ public final class MobOverlayDisplayList {
         GLAllocation.deleteDisplayLists(firstListId);
         firstListId = NO_LIST;
         parentListId = NO_LIST;
-        chunkSpan = 0;
+        chunkWidth = 0;
         Arrays.fill(isCompiled, false);
         cull = null;
     }
