@@ -108,11 +108,11 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final double cameraZ = viewEntityZ + ActiveRenderInfo.objectZ;
         final double cullDistance = MobOverlayCull.readCullDistance();
         final MobOverlayCull cull = MOB_OVERLAY_LIST.getCull();
-        final boolean isCullUnsafe = cull == null || !cull.isInside(cameraX, cameraY, cameraZ, cullDistance);
-        final boolean isCullShort = !isCullUnsafe && cull.isShortOf(cullDistance);
-        if (isCullUnsafe
-                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getVersion(), style, worldTicks, isCullShort)) {
-            final MobOverlayCull newCull = isCullUnsafe || isCullShort
+        final boolean isPastTerrain = cull == null || cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullDistance);
+        final boolean isShortOfTerrain = !isPastTerrain && cull.fallsShortOfTerrain(cullDistance);
+        if (isPastTerrain
+                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getVersion(), style, worldTicks, isShortOfTerrain)) {
+            final MobOverlayCull newCull = isPastTerrain || isShortOfTerrain
                     ? MobOverlayCull.createAround(cameraX, cameraY, cameraZ, cullDistance)
                     : cull;
             compileMobOverlayList(style, worldTicks, newCull);

@@ -41,13 +41,13 @@ public final class MobOverlayDisplayList {
     }
 
     public boolean isCompileDue(int currentScanVersion, MobOverlayStyle currentStyle, long worldTicks,
-            boolean isCullShort) {
+            boolean isShortOfTerrain) {
         final int MIN_COMPILE_TICKS = 5;
         if (firstListId == NO_LIST || style != currentStyle) return true;
 
         // after a dimension change or a server switch, `worldTicks` can be lower than `compiledTicks`
         final boolean isWaitOver = worldTicks - compiledTicks >= MIN_COMPILE_TICKS || worldTicks < compiledTicks;
-        return (scanVersion != currentScanVersion || isCullShort) && isWaitOver;
+        return (scanVersion != currentScanVersion || isShortOfTerrain) && isWaitOver;
     }
 
     public void beginCompile(MobOverlayScan scan, MobOverlayStyle newStyle, long worldTicks, MobOverlayCull newCull) {

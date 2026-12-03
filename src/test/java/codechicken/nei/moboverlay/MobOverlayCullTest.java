@@ -31,7 +31,7 @@ class MobOverlayCullTest {
                 final double cameraX = cullCase.cameraX + (random.nextDouble() - 0.5) * cullCase.cullDistance;
                 final double cameraY = cullCase.cameraY + (random.nextDouble() - 0.5) * cullCase.cullDistance;
                 final double cameraZ = cullCase.cameraZ + (random.nextDouble() - 0.5) * cullCase.cullDistance;
-                if (!cull.isInside(cameraX, cameraY, cameraZ, cullCase.cullDistance)) continue;
+                if (cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullCase.cullDistance)) continue;
 
                 for (int cell = 0; cell < 50; cell++) {
                     final int x = (int) Math
@@ -51,7 +51,7 @@ class MobOverlayCullTest {
     }
 
     @Test
-    void moveUnderTwoBlocksKeepsCullInside() {
+    void moveUnderTwoBlocksKeepsCullWithinTerrain() {
         final Random random = new Random(SEED);
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
@@ -62,7 +62,9 @@ class MobOverlayCullTest {
                 final double cameraX = cullCase.cameraX + Math.cos(angle) * horizontalMove;
                 final double cameraY = cullCase.cameraY + (random.nextDouble() * 2 - 1) * MAX_MOVE;
                 final double cameraZ = cullCase.cameraZ + Math.sin(angle) * horizontalMove;
-                assertTrue(cull.isInside(cameraX, cameraY, cameraZ, cullCase.cullDistance), cullCase.toString());
+                assertFalse(
+                        cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullCase.cullDistance),
+                        cullCase.toString());
             }
         }
     }
@@ -92,12 +94,12 @@ class MobOverlayCullTest {
     }
 
     @Test
-    void newCullIsShortOfOnlyLongerDistance() {
+    void newCullFallsShortOfOnlyLongerDistance() {
         final Random random = new Random(SEED);
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
-            assertFalse(cull.isShortOf(cullCase.cullDistance), cullCase.toString());
-            assertTrue(cull.isShortOf(cullCase.cullDistance * 2 + 8), cullCase.toString());
+            assertFalse(cull.fallsShortOfTerrain(cullCase.cullDistance), cullCase.toString());
+            assertTrue(cull.fallsShortOfTerrain(cullCase.cullDistance * 2 + 8), cullCase.toString());
         }
     }
 

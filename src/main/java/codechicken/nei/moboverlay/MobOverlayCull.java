@@ -28,26 +28,20 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
                 fogDistance);
     }
 
-    /**
-     * The cull stays inside the cylinder of {@code cullDistance} around the camera while the camera moves less than 2
-     * blocks.
-     */
     public static MobOverlayCull createAround(double cameraX, double cameraY, double cameraZ, double cullDistance) {
-        final double radius = Math.max(0, cullDistance - computeMargin(cullDistance));
-        return new MobOverlayCull(cameraX, cameraY, cameraZ, radius);
+        return new MobOverlayCull(cameraX, cameraY, cameraZ, computeRadius(cullDistance));
     }
 
-    public boolean isInside(double cameraX, double cameraY, double cameraZ, double cullDistance) {
+    public boolean reachesPastTerrain(double cameraX, double cameraY, double cameraZ, double cullDistance) {
         final boolean isEmpty = radius == 0;
-        if (isEmpty) return true;
+        if (isEmpty) return false;
 
         final double horizontalDistance = Math.hypot(centreX - cameraX, centreZ - cameraZ);
-        return horizontalDistance + radius <= cullDistance && Math.abs(centreY - cameraY) + radius <= cullDistance;
+        return horizontalDistance + radius > cullDistance || Math.abs(centreY - cameraY) + radius > cullDistance;
     }
 
-    public boolean isShortOf(double cullDistance) {
-        final double margin = computeMargin(cullDistance);
-        return cullDistance - margin - radius > margin;
+    public boolean fallsShortOfTerrain(double cullDistance) {
+        return computeRadius(cullDistance) - radius > computeMargin(cullDistance);
     }
 
     public boolean containsCell(int x, int y, int z) {
@@ -75,7 +69,12 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
                 && computeFarthest(minY, maxY, centreY) < radius;
     }
 
+    private static double computeRadius(double cullDistance) {
+        return Math.max(0, cullDistance - computeMargin(cullDistance));
+    }
+
     private static double computeMargin(double cullDistance) {
+        // a new cull doesn't reach past the terrain while the camera moves less than the margin
         final double MIN_MARGIN = 2;
         final double MARGIN_SHARE = 1.0 / 8;
         return Math.max(MIN_MARGIN, cullDistance * MARGIN_SHARE);
