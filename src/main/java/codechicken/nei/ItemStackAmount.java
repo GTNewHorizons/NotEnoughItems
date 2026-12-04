@@ -15,6 +15,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
+import codechicken.nei.api.IItemsOutsideSlots;
 import codechicken.nei.recipe.StackInfo;
 
 public class ItemStackAmount {
@@ -162,6 +163,10 @@ public class ItemStackAmount {
             if (slot.getHasStack() && !(slot instanceof SlotCrafting) && slot.canTakeStack(gui.mc.thePlayer)) {
                 result.add(slot.getStack());
             }
+        }
+
+        if (gui.inventorySlots instanceof IItemsOutsideSlots container) {
+            result.addAll(container.getItemsOutsideSlots());
         }
 
         return result;
