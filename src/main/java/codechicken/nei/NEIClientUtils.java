@@ -9,9 +9,12 @@ import static codechicken.nei.NEIClientConfig.invCreativeMode;
 import static codechicken.nei.NEIClientConfig.world;
 
 import java.awt.Color;
+import java.io.File;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.math.RoundingMode;
+import java.nio.file.Files;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.MessageFormat;
@@ -20,11 +23,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import net.minecraft.client.Minecraft;
@@ -41,6 +46,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fluids.FluidStack;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -56,9 +62,14 @@ import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.api.GuiInfo;
 import codechicken.nei.api.IInfiniteItemHandler;
 import codechicken.nei.api.ItemInfo;
+import codechicken.nei.recipe.GuiOverlayButton.ItemOverlayState;
+import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.util.NEIKeyboardUtils;
+import codechicken.nei.util.ReadableNumberConverter;
 
 public class NEIClientUtils extends NEIServerUtils {
+
+    private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
     public static class Alignment {
 
@@ -142,6 +153,21 @@ public class NEIClientUtils extends NEIServerUtils {
         }
 
         return getDecimalFormat().format(aNumber) + " L";
+    }
+
+    /**
+     * The amount drawn over a slot. Fluids go through GTNHLib when it's loaded, so they match every other mod and only
+     * show a unit if GTNHLib's config says so.
+     */
+    public static String formatSlotAmount(long amount, boolean isFluid) {
+
+        if (isFluid && NEIModContainer.isGTNHLibLoaded()) {
+            return NumberFormatUtil.formatFluidSlotAmount(amount);
+        }
+
+        final String text = amount < 10_000 ? String.valueOf(amount)
+                : ReadableNumberConverter.INSTANCE.toWideReadableForm(amount);
+        return isFluid ? text + "L" : text;
     }
 
     public static String formatChance(float chance) {
@@ -291,6 +317,84 @@ public class NEIClientUtils extends NEIServerUtils {
 
     public static boolean canItemFitInInventory(EntityPlayer player, ItemStack itemstack) {
         return InventoryUtils.getInsertibleQuantity(new InventoryRange(player.inventory, 0, 36), itemstack) > 0;
+    }
+
+    public static List<ItemOverlayState> presenceOverlay(List<PositionedStack> ingredients, List<ItemStack> invStacks) {
+        final List<ItemOverlayState> states = new ArrayList<>();
+        final Map<ItemStack, Long> remainingFluid = new IdentityHashMap<>();
+
+        for (PositionedStack stack : ingredients) {
+            boolean found;
+
+            if (StackInfo.isFluidDisplayItem(stack.item)) {
+                final FluidStack requiredFluid = StackInfo.getFluid(stack.item);
+                found = requiredFluid != null
+                        && consumeFluid(invStacks, remainingFluid, requiredFluid, StackInfo.getAmountLong(stack.item));
+            } else {
+                found = false;
+
+                for (ItemStack is : invStacks) {
+                    if (is.stackSize > 0 && stack.contains(is)) {
+                        is.stackSize--;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            states.add(new ItemOverlayState(stack, found));
+        }
+
+        return states;
+    }
+
+    private static boolean consumeFluid(List<ItemStack> invStacks, Map<ItemStack, Long> remainingFluid,
+            FluidStack requiredFluid, long requiredAmount) {
+        long need = requiredAmount;
+        final List<ItemStack> matched = new ArrayList<>();
+
+        for (ItemStack is : invStacks) {
+            if (need <= 0) {
+                break;
+            }
+
+            if (is.stackSize <= 0) {
+                continue;
+            }
+
+            final FluidStack invFluid = StackInfo.getFluid(is);
+
+            if (invFluid == null || !invFluid.isFluidEqual(requiredFluid)) {
+                continue;
+            }
+
+            final long available = remainingFluid.computeIfAbsent(is, k -> (long) invFluid.amount * is.stackSize);
+            if (available <= 0) {
+                continue;
+            }
+
+            matched.add(is);
+            need -= available;
+        }
+
+        if (need > 0) {
+            return false;
+        }
+
+        long remainingNeed = requiredAmount;
+        for (ItemStack is : matched) {
+            final long available = remainingFluid.get(is);
+            final long consumed = Math.min(available, remainingNeed);
+
+            remainingFluid.put(is, available - consumed);
+            remainingNeed -= consumed;
+
+            if (remainingNeed <= 0) {
+                break;
+            }
+        }
+
+        return true;
     }
 
     public static boolean shiftKey() {
@@ -451,6 +555,40 @@ public class NEIClientUtils extends NEIServerUtils {
         return null;
     }
 
+    public static int countMissingIngredients(List<PositionedStack> ingredients, Map<Item, List<ItemStack>> index,
+            int limit) {
+        Map<ItemStack, Integer> usedItems = new HashMap<>();
+        int missing = 0;
+
+        for (PositionedStack pStack : ingredients) {
+            ItemStack used = null;
+
+            for (ItemStack permutation : pStack.items) {
+                final List<ItemStack> candidates = index.get(permutation.getItem());
+
+                if (candidates == null) continue;
+
+                for (ItemStack is : candidates) {
+                    if (usedItems.getOrDefault(is, is.stackSize) >= pStack.item.stackSize
+                            && NEIServerUtils.areStacksSameTypeCrafting(permutation, is)) {
+                        used = is;
+                        break;
+                    }
+                }
+
+                if (used != null) break;
+            }
+
+            if (used != null) {
+                usedItems.put(used, usedItems.getOrDefault(used, used.stackSize) - pStack.item.stackSize);
+            } else if (++missing >= limit) {
+                return missing;
+            }
+        }
+
+        return missing;
+    }
+
     public static boolean altKey() {
         return Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
     }
@@ -481,6 +619,16 @@ public class NEIClientUtils extends NEIServerUtils {
         } else {
             reportErrorBuffered(e, buffer, "null");
         }
+    }
+
+    public static long getScrollMultiplier(ItemStack stack) {
+        final long multiplier = NEIClientConfig.showItemQuantityWidget() ? NEIClientConfig.getItemQuantity() : 0;
+
+        if (multiplier != 0) {
+            return multiplier;
+        }
+
+        return StackInfo.isFluidDisplayItem(stack) ? 144 : stack.getMaxStackSize();
     }
 
     public static void drawRect(double left, double top, double width, double height, Color color) {
@@ -525,6 +673,7 @@ public class NEIClientUtils extends NEIServerUtils {
             GuiDraw.fontRenderer.drawString(text, 0, 0, color, shadow);
             GL11.glScaled(1 / smallTextScale, 1 / smallTextScale, 1);
             GL11.glTranslated(-1 * offsetX, -1 * offsetY, 0);
+            GL11.glColor4f(1, 1, 1, 1);
         });
     }
 
@@ -545,6 +694,31 @@ public class NEIClientUtils extends NEIServerUtils {
         if (isLighting) GL11.glEnable(GL11.GL_LIGHTING);
         if (isDepthTest) GL11.glEnable(GL11.GL_DEPTH_TEST);
         if (!isAlphaTest) GL11.glDisable(GL11.GL_ALPHA_TEST);
+    }
+
+    public static void errorOnce(String key, String message, Throwable error) {
+        if (REPORTED.add(key)) {
+            NEIClientConfig.logger.error(message, error);
+        }
+    }
+
+    public static void warnOnce(String key, String message) {
+        if (REPORTED.add(key)) {
+            NEIClientConfig.logger.warn(message);
+        }
+    }
+
+    public static boolean backupFile(File file) {
+        final File backup = new File(file.getAbsolutePath() + ".backup-" + System.currentTimeMillis());
+
+        try {
+            Files.copy(file.toPath(), backup.toPath());
+            NEIClientConfig.logger.info("Backed up file {} to {}", file, backup);
+            return true;
+        } catch (IOException e) {
+            NEIClientConfig.logger.error("Failed to backup file {} to {}", file, backup, e);
+            return false;
+        }
     }
 
 }

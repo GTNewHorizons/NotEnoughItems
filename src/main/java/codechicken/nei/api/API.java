@@ -12,12 +12,14 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.Fluid;
 
 import org.lwjgl.input.Keyboard;
 
 import com.google.common.collect.Sets;
 
 import codechicken.nei.BookmarkContainerInfo;
+import codechicken.nei.CollapsibleItems;
 import codechicken.nei.ItemList;
 import codechicken.nei.ItemSorter;
 import codechicken.nei.ItemStackSet;
@@ -33,15 +35,21 @@ import codechicken.nei.SubsetWidget.SubsetTag;
 import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter.ItemFilterProvider;
 import codechicken.nei.config.Option;
+import codechicken.nei.item.FluidDrawer;
 import codechicken.nei.recipe.CatalystInfo;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiRecipe;
+import codechicken.nei.recipe.GuiRecipeOptions;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import codechicken.nei.recipe.ICraftingHandler;
 import codechicken.nei.recipe.IRecipeHandler;
+import codechicken.nei.recipe.IRecipeSorter;
 import codechicken.nei.recipe.IUsageHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeInfo;
+import codechicken.nei.recipe.RecipeOptionButton;
+import codechicken.nei.recipe.RecipeOutputMatcher;
+import codechicken.nei.recipe.RecipeSorting;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.util.ItemStackFilterParser;
 
@@ -146,14 +154,14 @@ public class API {
      * Hide an item from the item panel Damage values of OreDictionary.WILDCARD_VALUE and ItemStackMap.WILDCARD_TAG tags
      * function as wildcards for their respective variables
      */
-    public static void hideItem(ItemStack item) {
+    public static synchronized void hideItem(ItemStack item) {
         if (!ItemInfo.hiddenItems.contains(item)) {
             ItemInfo.hiddenItems.add(item);
             LayoutManager.markItemsDirty();
         }
     }
 
-    public static void hideItem(String rule) {
+    public static synchronized void hideItem(String rule) {
         ItemFilter filter = ItemStackFilterParser.parse(rule);
         if (filter != null) {
             ItemInfo.hiddenItemsRules.filters.add(filter);
@@ -178,6 +186,8 @@ public class API {
 
     /**
      * Add an alias name that this item can be found by in the search field, in addition to its display name.
+     *
+     * @param aliases translation keys, localized at search time
      */
     public static void setAliases(ItemStack item, String... aliases) {
         final List<String> list = Arrays.asList(aliases).stream().filter(Objects::nonNull).map(String::trim)
@@ -337,6 +347,30 @@ public class API {
         SubsetWidget.addTag(tag);
     }
 
+    /**
+     * Registers a group of items that is collapsed into a single entry in the item panel. Groups registered here have
+     * the lowest priority: an item that matches a preset or a collapsibleitems.cfg group stays there. They are active
+     * only while the Collapsible Items option is enabled. Must be called while plugins are loading.
+     *
+     * @param filter A search string for matching items that belong to this group. Also identifies the group when its
+     *               expanded state is saved, so changing it resets the saved state.
+     * @return A handle to optionally set the name shown for the group
+     */
+    public static CollapsibleItems.ApiGroup addCollapsibleGroup(String filter) {
+        return CollapsibleItems.registerGroup(filter);
+    }
+
+    /**
+     * Same as {@link #addCollapsibleGroup(String)}, but the group is given as a list of item stacks. The stacks
+     * identify the group when its expanded state is saved, so changing them resets the saved state.
+     *
+     * @param items Item stacks that belong to this group
+     * @return A handle to optionally set the name shown for the group
+     */
+    public static CollapsibleItems.ApiGroup addCollapsibleGroup(Iterable<ItemStack> items) {
+        return CollapsibleItems.registerGroup(items);
+    }
+
     @Deprecated
     public static void addSearchProvider(ISearchProvider provider) {}
 
@@ -373,6 +407,25 @@ public class API {
 
     public static void registerStackStringifyHandler(IStackStringifyHandler handler) {
         StackInfo.stackStringifyHandlers.add(handler);
+    }
+
+    /**
+     * Registers a recipe output matcher provider to match items with NBT and prioritize the best-matching recipes.
+     *
+     * @param provider the matcher provider to register
+     */
+    public static void registerRecipeOutputMatcher(IRecipeOutputMatcher.Provider provider) {
+        RecipeOutputMatcher.register(provider);
+    }
+
+    /**
+     * Replaces the default rendering of a fluid in NEI fluid display slots and fluid tanks.
+     *
+     * @param fluid    the fluid to render
+     * @param renderer the renderer, or null to restore the default rendering
+     */
+    public static void registerFluidRenderer(Fluid fluid, IFluidRenderer renderer) {
+        FluidDrawer.registerFluidRenderer(fluid, renderer);
     }
 
     /**
@@ -423,6 +476,14 @@ public class API {
 
     public static void removeRecipeCatalyst(ItemStack stack, String handlerID) {
         RecipeCatalysts.removeRecipeCatalyst(handlerID, stack);
+    }
+
+    public static void addRecipeOptionButton(RecipeOptionButton button) {
+        GuiRecipeOptions.registerButton(button);
+    }
+
+    public static void addRecipeSorter(IRecipeSorter sorter) {
+        RecipeSorting.register(sorter);
     }
 
     public static void registerBookmarkContainerHandler(Class<? extends GuiContainer> gui,

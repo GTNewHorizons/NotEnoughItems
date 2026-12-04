@@ -12,6 +12,7 @@ public class HandlerInfo {
 
     public static int DEFAULT_HEIGHT = 65;
     public static int DEFAULT_WIDTH = 166;
+    public static final int DEFAULT_IMAGE_TEXTURE_SIZE = 256;
 
     @Deprecated
     public static int DEFAULT_MAX_PER_PAGE = 1;
@@ -34,6 +35,9 @@ public class HandlerInfo {
 
     private boolean allowOverflowX = true;
     private boolean allowOverflowY = false;
+
+    private int windowWidth = 0;
+    private boolean recipeSpacing = false;
 
     private ItemStack itemStack = null;
     private DrawableResource image = null;
@@ -70,9 +74,22 @@ public class HandlerInfo {
     }
 
     public boolean setImage(String resourceLocation, int imageX, int imageY, int imageWidth, int imageHeight) {
+        return setImage(
+                resourceLocation,
+                imageX,
+                imageY,
+                imageWidth,
+                imageHeight,
+                DEFAULT_IMAGE_TEXTURE_SIZE,
+                DEFAULT_IMAGE_TEXTURE_SIZE);
+    }
+
+    public boolean setImage(String resourceLocation, int imageX, int imageY, int imageWidth, int imageHeight,
+            int textureWidth, int textureHeight) {
         if (hasImageOrItem()) return false;
 
-        this.image = new DrawableBuilder(resourceLocation, imageX, imageY, imageWidth, imageHeight).build();
+        this.image = new DrawableBuilder(resourceLocation, imageX, imageY, imageWidth, imageHeight)
+                .setTextureSize(textureWidth, textureHeight).build();
         return true;
     }
 
@@ -175,6 +192,22 @@ public class HandlerInfo {
         this.allowOverflowY = allowOverflowY;
     }
 
+    public int getWindowWidth() {
+        return this.windowWidth;
+    }
+
+    public void setWindowWidth(int windowWidth) {
+        this.windowWidth = windowWidth;
+    }
+
+    public boolean isRecipeSpacing() {
+        return this.recipeSpacing;
+    }
+
+    public void setRecipeSpacing(boolean recipeSpacing) {
+        this.recipeSpacing = recipeSpacing;
+    }
+
     public static class Builder {
 
         private final HandlerInfo info;
@@ -208,6 +241,20 @@ public class HandlerInfo {
                 int imageHeight) {
             this.info.itemStack = null;
             this.info.setImage(location.toString(), imageX, imageY, imageWidth, imageHeight);
+            return this;
+        }
+
+        public Builder setDisplayImage(ResourceLocation location, int imageX, int imageY, int imageWidth,
+                int imageHeight, int textureWidth, int textureHeight) {
+            this.info.itemStack = null;
+            this.info.setImage(
+                    location.toString(),
+                    imageX,
+                    imageY,
+                    imageWidth,
+                    imageHeight,
+                    textureWidth,
+                    textureHeight);
             return this;
         }
 
@@ -265,6 +312,16 @@ public class HandlerInfo {
 
         public Builder setAllowOverflowY(boolean allowOverflowY) {
             this.info.allowOverflowY = allowOverflowY;
+            return this;
+        }
+
+        public Builder setWindowWidth(int windowWidth) {
+            this.info.windowWidth = windowWidth;
+            return this;
+        }
+
+        public Builder setRecipeSpacing(boolean recipeSpacing) {
+            this.info.recipeSpacing = recipeSpacing;
             return this;
         }
 

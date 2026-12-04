@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import net.minecraft.creativetab.CreativeTabs;
@@ -36,7 +37,7 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
 
 public class ItemUntranslator {
 
-    private class LanguageRegistryPatch implements AutoCloseable {
+    private static class LanguageRegistryPatch implements AutoCloseable {
         // RAII-style helper that temporarily swaps language data in
         // LanguageRegistry / StringTranslate using reflection. This allows
         // reading translation entries for a different language (eg. en_US)
@@ -128,8 +129,8 @@ public class ItemUntranslator {
     private static final String CONFIG_FILE = "untranslator.cfg";
     private static final ItemUntranslator instance = new ItemUntranslator();
 
-    private final Map<String, String> secondNames = new HashMap<>();
-    private final Map<String, String> processedNames = new HashMap<>();
+    private final Map<String, String> secondNames = new ConcurrentHashMap<>();
+    private final Map<String, String> processedNames = new ConcurrentHashMap<>();
 
     private ItemUntranslator() {}
 
@@ -145,7 +146,7 @@ public class ItemUntranslator {
         for (Fluid fluid : FluidRegistry.getRegisteredFluids().values()) {
             items.put(
                     fluid.getUnlocalizedName().toLowerCase(),
-                    stripFormatting(StatCollector.translateToLocal(fluid.getUnlocalizedName())));
+                    stripFormatting(fluid.getLocalizedName(new FluidStack(fluid, 1))));
         }
 
         for (CreativeTabs tab : CreativeTabs.creativeTabArray) {
@@ -241,24 +242,36 @@ public class ItemUntranslator {
         return EnumChatFormatting.getTextWithoutFormattingCodes(name).trim();
     }
 
-    public synchronized String getItemStackDisplayName(ItemStack stack) {
+    public String getItemStackDisplayName(ItemStack stack) {
 
         if (stack == null || this.secondNames.isEmpty()) {
             return "";
         }
 
         final String guidKey = StackInfo.getItemStackGUID(stack);
+        final String displayName = this.processedNames.get(guidKey);
 
+        return displayName != null ? displayName : processDisplayName(stack, guidKey);
+    }
+
+    private synchronized String processDisplayName(ItemStack stack, String guidKey) {
         return this.processedNames.computeIfAbsent(guidKey, stackKey -> {
             String displayName = this.secondNames.get(stackKey);
 
-            if (displayName == null) {
-                final String guid = findBestGUIDForLookup(stack);
-                displayName = this.secondNames
-                        .computeIfAbsent(guid == null ? stackKey : guid, g -> getFallbackDisplayName(stack));
+            try {
+
+                if (displayName == null) {
+                    final String guid = findBestGUIDForLookup(stack);
+                    displayName = this.secondNames
+                            .computeIfAbsent(guid == null ? stackKey : guid, g -> getFallbackDisplayName(stack));
+                }
+
+                return displayName.equals(stripFormatting(stack.getDisplayName())) ? "" : displayName;
+            } catch (Throwable e) {
+                NEIClientConfig.logger.warn("Failed to get display name for itemstack {}", stack, e);
             }
 
-            return displayName.equals(stripFormatting(stack.getDisplayName())) ? "" : displayName;
+            return displayName != null ? displayName : "";
         });
     }
 
@@ -372,7 +385,7 @@ public class ItemUntranslator {
         LanguageRegistryPatch.secondLanguageListCache = null;
         this.processedNames.clear();
 
-        if (ClientHandler.loadSettingsFile(CONFIG_FILE, null, this::parseStream)
+        if (ClientHandler.loadSettingsFile(CONFIG_FILE, this::parseStream)
                 || ClientHandler.loadSettingsResource(CONFIG_FILE, this::parseStream)) {
             NEIClientConfig.logger.info("Untranslator loaded");
         }

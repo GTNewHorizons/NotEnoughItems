@@ -1,14 +1,15 @@
 package codechicken.nei.recipe;
 
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
@@ -25,58 +26,46 @@ import codechicken.lib.gui.GuiDraw;
 import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.Button;
 import codechicken.nei.ColorUtils;
-import codechicken.nei.GuiNEIButton;
 import codechicken.nei.KeyManager;
+import codechicken.nei.LayoutStyleMinecraft;
 import codechicken.nei.NEICPH;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.RecipeSearchField;
 import codechicken.nei.RestartableTask;
-import codechicken.nei.SearchField;
 import codechicken.nei.VisiblityData;
 import codechicken.nei.Widget;
+import codechicken.nei.WidgetContainer;
 import codechicken.nei.api.IGuiContainerOverlay;
 import codechicken.nei.api.INEIGuiHandler;
 import codechicken.nei.api.IRecipeFilter;
 import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter;
 import codechicken.nei.api.TaggedInventoryArea;
-import codechicken.nei.drawable.DrawableBuilder;
-import codechicken.nei.drawable.DrawableResource;
 import codechicken.nei.filter.AllMultiRecipeFilter;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.guihook.IContainerTooltipHandler;
 import codechicken.nei.guihook.IGuiClientSide;
 import codechicken.nei.guihook.IGuiHandleMouseWheel;
+import codechicken.nei.guihook.IGuiHotkeyListener;
 import codechicken.nei.recipe.Recipe.RecipeId;
-import codechicken.nei.scroll.ScrollBar;
-import codechicken.nei.scroll.ScrollBar.OverflowType;
-import codechicken.nei.scroll.ScrollBar.ScrollPlace;
+import codechicken.nei.recipe.widget.RecipeWidget;
+import codechicken.nei.recipe.widget.ViewStates;
 import codechicken.nei.scroll.ScrollContainer;
+import codechicken.nei.theme.UIRecipeTexture;
+import codechicken.nei.theme.UIWidgetTexture;
 import codechicken.nei.util.EmptyContainer;
 import codechicken.nei.util.SlotInaccessible;
 
 public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer implements IGuiContainerOverlay,
-        IGuiClientSide, IGuiHandleMouseWheel, IContainerTooltipHandler, INEIGuiHandler {
+        IGuiClientSide, IGuiHandleMouseWheel, IGuiHotkeyListener, IContainerTooltipHandler, INEIGuiHandler {
 
     private static final int BORDER_PADDING = 5;
-    private static final int TRANSPARENCY_BORDER = 4;
-    private final DrawableResource BG_TEXTURE = new DrawableBuilder(
-            "nei:textures/gui/recipebg.png",
-            0,
-            0,
-            176 + TRANSPARENCY_BORDER * 2,
-            166 + TRANSPARENCY_BORDER * 2).build();
-
-    private static final int BUTTON_WIDTH = 13;
-    private static final int BUTTON_HEIGHT = 12;
-
-    protected static final ScrollBar VERTICAL_SCROLLBAR = new ScrollBar().setTrackWidth(14)
-            .setOverflowType(OverflowType.AUTO).setScrollPlace(ScrollPlace.END)
-            .setTrackTexture(new DrawableBuilder("nei:textures/nei_sprites.png", 42, 90, 13, 21).build(), 9, 9)
-            .setThumbTexture(new DrawableBuilder("nei:textures/nei_sprites.png", 22, 96, 6, 9).build(), 3, 2)
-            .setThumbPadding(1, 6, 0, 6);
+    private static final int SCROLL_CONTENT_GAP = 2;
+    private static final int SCROLL_BORDER_SHIFT = 1;
+    private static final int HEADER_HEIGHT = 33;
+    private static final int MIN_HEIGHT = 166;
 
     public static final List<IRecipeFilterProvider> recipeFilterers = new LinkedList<>();
 
@@ -89,91 +78,26 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     public GuiContainer firstGui;
     public GuiScreen firstGuiGeneral;
     public GuiScreen prevGui;
-    private GuiButton nextpage;
-    private GuiButton prevpage;
-    private GuiButton prevtype;
-    private GuiButton nexttype;
+    private static final NavigationBar typeBar = new NavigationBar(
+            () -> GuiRecipe.onCurrentScreen(GuiRecipe::openAllHandlers),
+            () -> GuiRecipe.onCurrentScreen(GuiRecipe::prevType),
+            () -> GuiRecipe.onCurrentScreen(GuiRecipe::nextType));
 
-    private Rectangle typeArea = new Rectangle();
-    private Rectangle pageArea = new Rectangle();
+    private static final RecipeSearchBar search = new RecipeSearchBar(
+            () -> GuiRecipe.onCurrentScreen(GuiRecipe::prevPage),
+            () -> GuiRecipe.onCurrentScreen(GuiRecipe::nextPage));
 
     private int lastPage = -1;
+    private int catalystsVersion = -1;
+    private int optionsVersion = -1;
+    private int scrollInset;
     private final GuiRecipeTabs recipeTabs;
     private final GuiRecipeCatalyst recipeCatalyst;
+    private final GuiRecipeOptions recipeOptions;
     private SearchRecipeHandler<H> handler;
     private HandlerInfo handlerInfo;
     private RecipePageManager handlerPages;
-
-    protected static final RestartableTask updateFilter = new RestartableTask("NEI Recipe Filtering") {
-
-        @Override
-        public void execute() {
-            final GuiScreen currentScreen = NEIClientUtils.mc().currentScreen;
-
-            if (currentScreen instanceof GuiRecipe<?>guiRecipe) {
-                final SearchRecipeHandler<?> searchHandler = guiRecipe.handler;
-
-                if (searchHandler != null && searchHandler.searchingAvailable()) {
-
-                    if (GuiRecipe.searchField.text().isEmpty()) {
-                        searchHandler.setSearchIndices(null);
-                    } else {
-                        final IRecipeFilter filter = GuiRecipe.searchField.getRecipeFilter();
-                        final List<Integer> filtered = searchHandler.getSearchResult(filter);
-
-                        if (filtered == null) {
-                            stop();
-                        }
-
-                        if (interrupted()) return;
-                        searchHandler.setSearchIndices(filtered);
-                    }
-
-                }
-
-            }
-
-        }
-
-    };
-
-    protected static final RecipeSearchField searchField = new RecipeSearchField("") {
-
-        @Override
-        protected boolean noResults() {
-            final GuiScreen currentScreen = NEIClientUtils.mc().currentScreen;
-            return !(currentScreen instanceof GuiRecipe)
-                    || ((GuiRecipe<?>) currentScreen).handlerPages.getNumRecipes() > 0;
-        }
-
-        @Override
-        public void onTextChange(String oldText) {
-            updateFilter.restart();
-        }
-
-    };
-
-    protected static final Button toggleSearch = new Button() {
-
-        @Override
-        public boolean onButtonPress(boolean rightclick) {
-            if (rightclick) return false;
-
-            if (GuiRecipe.searchField.isVisible()) {
-                GuiRecipe.searchField.setText("");
-                GuiRecipe.searchField.setFocus(false);
-                GuiRecipe.searchField.setVisible(false);
-                state = 0;
-            } else {
-                GuiRecipe.searchField.setVisible(true);
-                GuiRecipe.searchField.setFocus(true);
-                state = 2;
-            }
-
-            return true;
-        }
-
-    };
+    private final Map<IRecipeHandler, ViewStates> viewStates = new IdentityHashMap<>();
 
     /**
      * This will only be true iff height hacking has been configured for the current recipe handler AND we are currently
@@ -187,11 +111,23 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
             @Override
             protected void setRecipePage(int recipetype) {
-                GuiRecipe.this.setRecipePage(recipetype);
+                final int size = GuiRecipe.this.currenthandlers.size();
+                if ((size + recipetype) % size != GuiRecipe.this.recipetype) {
+                    GuiRecipe.this.setRecipePage(recipetype);
+                }
             }
 
         };
         this.recipeCatalyst = new GuiRecipeCatalyst();
+        this.recipeOptions = new GuiRecipeOptions(this);
+
+        this.screen.addWidget(this.recipeCatalyst);
+        this.screen.addWidget(this.recipeOptions);
+        this.screen.addWidget(this.container);
+        // oversized recipes must not cover the navigation
+        this.screen.addWidget(GuiRecipe.typeBar);
+        this.screen.addWidget(GuiRecipe.search);
+
         this.slotcontainer = (EmptyContainer) this.inventorySlots;
 
         this.prevGui = prevgui;
@@ -205,110 +141,130 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             this.firstGui = gui.getFirstScreen();
             this.firstGuiGeneral = gui.getFirstScreenGeneral();
         }
-
-        this.prevtype = new GuiNEIButton(0, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, "<") {
-
-            @Override
-            public void mouseReleased(int mouseX, int mouseY) {
-                prevType();
-            }
-        };
-        this.nexttype = new GuiNEIButton(1, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, ">") {
-
-            @Override
-            public void mouseReleased(int mouseX, int mouseY) {
-                nextType();
-            }
-        };
-
-        this.prevpage = new GuiNEIButton(2, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, "<") {
-
-            @Override
-            public void mouseReleased(int mouseX, int mouseY) {
-                prevPage();
-            }
-        };
-        this.nextpage = new GuiNEIButton(3, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, ">") {
-
-            @Override
-            public void mouseReleased(int mouseX, int mouseY) {
-                nextPage();
-            }
-        };
     }
 
     /**
-     * Many old mods assumed a fixed NEI window height of {@code 166} pixels. Now that this is no longer the case, their
-     * tooltip and click zone handling is broken. This helper class fixes these old mods by hacking the {@link #height}
-     * property's value so that these old mods' calculations return the correct value for the new height.
+     * Many old mods assumed a fixed NEI window size of {@code 176x166} pixels, with exactly one recipe shown at a time,
+     * flush against the top-left corner of the window. Now that none of these assumptions hold (the window has a
+     * flexible size, several recipes can be stacked in the same scrollable list, and the recipe area is inset from the
+     * window's edges), these old mods' tooltip and click zone handling is broken. This helper class fixes these old
+     * mods by hacking the {@link #width}, {@link #height}, {@link #guiLeft} and {@link #guiTop} properties' values so
+     * that these old mods' calculations return the correct value for whichever recipe they are currently being asked
+     * about.
      *
      * <p>
-     * New and old mods often assume that the handler is only drawn when {@link GuiRecipe} is the currently active
-     * screen in {@link net.minecraft.client.Minecraft}. This is no longer true since the addition of recipe tooltips
-     * which need to render the recipe in other containers on mouse hover, this class temporarily switches the active
-     * screen to {@code this} while rendering them to avoid ClassCastExceptions and other similar crashes.
+     * Since each recipe handled by a {@link RecipeWidget} can sit at a different real position, this must be
+     * constructed with that widget's top-left edge every time a legacy entry point ({@code mouseClicked},
+     * {@code handleTooltip}, ...) is invoked for it, rather than once per {@link GuiRecipe}.
      *
      * <p>
      * This class is an {@link AutoCloseable} so that it can be used with try-with-resources, which will ensure that
-     * {@link #height} and {@link net.minecraft.client.Minecraft#currentScreen} is returned to the correct value
+     * {@link #width}, {@link #height}, {@link #guiLeft} and {@link #guiTop} are returned to the correct value
      * afterwards.
      */
-    private class CompatibilityHacks implements AutoCloseable {
+    public static final class CompatibilityHacks implements AutoCloseable {
 
+        // The historical NEI recipe screen's fixed size: a single top paging widget 16px tall, no horizontal inset,
+        // and a 176x166 box. Legacy handlers either read guiLeft/guiTop directly (expecting them to point 16px above
+        // their recipe, flush on the left) or recompute them from width/height with these same two constants.
+        private static final int LEGACY_TOP_GAP = 16;
+        private static final int LEGACY_BOX_WIDTH = 176;
+        private static final int LEGACY_BOX_HEIGHT = 166;
+
+        // Legacy handlers draw their recipe 5px from the left edge of the 176 wide box, and that is where the widget
+        // is centered in the default window, so this is the inverse of that offset.
+        private static final int CONTAINER_LEFT_INSET = 5;
+
+        private final GuiRecipe<?> gui;
+        private final int trueWidth;
         private final int trueHeight;
+        private final int trueGuiLeft;
         private final int trueGuiTop;
 
-        private CompatibilityHacks() {
-            trueHeight = height;
-            trueGuiTop = guiTop;
+        /**
+         * @param widget The recipe widget a legacy entry point ({@code mouseClicked}, {@code handleTooltip}, ...) is
+         *               about to be invoked for.
+         */
+        public CompatibilityHacks(GuiRecipe<?> gui, RecipeWidget widget) {
+            this.gui = gui;
+            this.trueWidth = gui.width;
+            this.trueHeight = gui.height;
+            this.trueGuiLeft = gui.guiLeft;
+            this.trueGuiTop = gui.guiTop;
 
-            isHeightHackApplied = NEIClientConfig.heightHackHandlerRegex.stream()
-                    .map(pattern -> pattern.matcher(handler.original.getHandlerId())).anyMatch(Matcher::matches);
-            if (isHeightHackApplied) {
-                // guiTop is the top edge of the recipe screen on the y-axis. Old recipe
-                // handlers expect a single paging
-                // widget at the top and at the bottom of the recipe screen with a height of
-                // 16px each, but GTNH NEI
-                // moved the bottom paging widget to the top following JEI's design, increasing
-                // the "forbidden" zone at
-                // the top to 32px. To fix these old recipe handlers we move guiTop down 16px so
-                // that they can keep
-                // working with the old 16px gap.
-                guiTop += 16;
+            final String handlerId = gui.handler.original.getHandlerId();
+            gui.isHeightHackApplied = NEIClientConfig.heightHackHandlerRegex.stream()
+                    .anyMatch(pattern -> pattern.matcher(handlerId).matches());
 
-                // The old NEI recipe screen had a fixed width and height and was always
-                // centered on the screen. Legacy
-                // recipe handlers use the calculation ((height - 166) / 2) to compute the
-                // y-value of the top edge of
-                // the NEI window. GTNH NEI changes the layout so that the recipe screen length
-                // now has a flexible
-                // length and is no longer centered vertically. In order for the top-of-screen
-                // calculation to return the
-                // correct result, we have to hack the height field with an inverse of the
-                // calculation using the actual
-                // top of the recipe screen stored in guiTop.
-                height = (2 * guiTop) + 166;
-
-                // For reference, in case we ever need to modify width as well:
-                // the legacy calculation used for width is ((width - 176) / 2), which should
-                // evaluate to be equal to
-                // guiWidth (the x-value of the left edge of the NEI recipe screen). So if we
-                // wanted to override width
-                // as well, we'd do this:
-                // width = (2 * guiWidth) + 176;
+            if (gui.isHeightHackApplied) {
+                gui.guiTop = recipeTop(widget) - LEGACY_TOP_GAP;
+                gui.guiLeft = widget.x - CONTAINER_LEFT_INSET;
+                gui.height = (2 * gui.guiTop) + LEGACY_BOX_HEIGHT;
+                gui.width = (2 * gui.guiLeft) + LEGACY_BOX_WIDTH;
             }
+        }
+
+        // recipiesPerPage() == 2 is the IRecipeHandler default: a handler only ends up with this value if it never
+        // overrode the method, or if it overrode it and chose 2 on purpose. We only care about the latter case, so
+        // we require the override to actually come from the handler's own class rather than being inherited as-is.
+        private static final Map<Class<?>, Boolean> overridesRecipiesPerPage = new WeakHashMap<>();
+
+        /**
+         * The real top edge of this widget's recipe, as a legacy handler following the {@link #LEGACY_TOP_GAP}
+         * convention would expect to find it at guiTop. A few handlers (e.g. ImmersiveEngineering) are left over from
+         * the old {@code recipiesPerPage() == 2} convention, where two recipes shared one physical page: their own
+         * {@code mouseClicked}/{@code handleTooltip} still add a hardcoded "recipe height * (recipe % 2)" on top of
+         * guiTop to find the odd one of the pair. Since every recipe is its own independent widget now, we pre-subtract
+         * that same offset here so their own addition cancels out and lands back on this widget's real top.
+         *
+         * <p>
+         * This only applies when the handler itself overrides {@link IRecipeHandler#recipiesPerPage()} to return
+         * {@code 2}: that method defaults to {@code 2} on the interface, so most height-hacked handlers return it
+         * without ever having implemented this pairing (e.g. BuildCraftCompat never overrides it at all, and only reads
+         * it elsewhere to pick a cosmetic sub-name), and applying this compensation to them would break them. A handler
+         * that went out of its way to declare {@code return 2;} itself is making a deliberate statement about this
+         * legacy convention that a handler which simply never mentions the method isn't.
+         */
+        private static int recipeTop(RecipeWidget widget) {
+            final RecipeHandlerRef ref = widget.getRecipeHandlerRef();
+            final HandlerInfo handlerInfo = widget.getHandlerInfo();
+            final int top = widget.y + handlerInfo.getYShift();
+
+            if (ref.handler.recipiesPerPage() == 2 && declaresRecipiesPerPage(ref.handler)) {
+                return top - handlerInfo.getHeight() * (ref.recipeIndex % 2);
+            }
+
+            return top;
+        }
+
+        private static boolean declaresRecipiesPerPage(IRecipeHandler handler) {
+            return overridesRecipiesPerPage.computeIfAbsent(handler.getClass(), clazz -> {
+                try {
+                    return clazz.getMethod("recipiesPerPage").getDeclaringClass() != IRecipeHandler.class;
+                } catch (NoSuchMethodException e) {
+                    return false;
+                }
+            });
         }
 
         @Override
         public void close() {
-            guiTop = trueGuiTop;
-            height = trueHeight;
+            this.gui.guiLeft = this.trueGuiLeft;
+            this.gui.guiTop = this.trueGuiTop;
+            this.gui.width = this.trueWidth;
+            this.gui.height = this.trueHeight;
 
-            isHeightHackApplied = false;
+            this.gui.isHeightHackApplied = false;
         }
     }
 
     private ScrollContainer container = new ScrollContainer() {
+
+        // the scrollbar track lies outside the container
+        @Override
+        public boolean contains(int px, int py) {
+            return boundsOutside().contains(px, py);
+        }
 
         @Override
         public Widget getWidgetUnderMouse(int mousex, int mousey) {
@@ -322,96 +278,185 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     };
 
+    // all widgets of the screen, later ones are drawn over and get the mouse first
+    private final WidgetContainer screen = new WidgetContainer() {
+
+        @Override
+        public Widget getWidgetUnderMouse(int mousex, int mousey) {
+            final Widget widget = super.getWidgetUnderMouse(mousex, mousey);
+
+            // recipes that overflow the container still get the mouse outside of it
+            if (widget == null && GuiRecipe.this.handlerInfo.isAllowOverflowY()) {
+                return GuiRecipe.this.container;
+            }
+
+            return widget;
+        }
+
+    };
+
     @Override
     public void initGui() {
         final int tabHeight = GuiRecipeTabs.getTabHeight();
-        this.xSize = 176;
-        this.ySize = Math
-                .min(this.height - 22 - 22 - tabHeight, NEIClientConfig.getIntSetting("inventory.guirecipe.maxHeight"));
+        final int bottomInset = NEIClientConfig.isSearchWidgetCentered() ? LayoutStyleMinecraft.BUTTON_SIZE : 0;
+        int topInset = 0;
+        if (NEIClientConfig.showSubsetWidget() && NEIClientConfig.subsetWidgetOnTop()) {
+            topInset += LayoutStyleMinecraft.MARGIN + LayoutStyleMinecraft.SUBSET_BAR_HEIGHT;
+        }
+
+        final int freeHeight = this.height - topInset - bottomInset - tabHeight;
+        topInset += Math.min(
+                NEIClientConfig.getIntSetting("inventory.guirecipe.topMargin"),
+                Math.max(0, freeHeight - MIN_HEIGHT));
+
+        final int availableHeight = this.height - topInset - bottomInset - tabHeight;
+        this.ySize = Math.min(availableHeight, NEIClientConfig.getIntSetting("inventory.guirecipe.maxHeight"));
+        this.xSize = fitWindowContentWidth(this.scrollInset) + windowChrome();
 
         super.initGui();
 
-        this.guiTop = Math.max(22 - 3 + tabHeight, (this.height - this.ySize) / 2);
+        this.guiTop = topInset + tabHeight - 3 + (availableHeight - this.ySize) / 2;
 
         if (this.handler == null) {
             setRecipePage(this.recipetype);
+        } else {
+            this.recipeOptions.refresh();
+            GuiRecipe.search.updateFilter();
         }
 
-        final int rightButtonX = this.guiLeft + this.xSize - BORDER_PADDING - BUTTON_WIDTH + 1;
-        final int leftButtonX = this.guiLeft + BORDER_PADDING;
+        layoutWindow();
+        fitWindow();
+        this.lastPage = -1;
 
-        this.prevtype.xPosition = leftButtonX;
-        this.prevtype.yPosition = guiTop + 3;
-        this.nexttype.xPosition = rightButtonX;
-        this.nexttype.yPosition = guiTop + 3;
-        this.prevpage.xPosition = leftButtonX;
-        this.prevpage.yPosition = guiTop + 17;
-        this.nextpage.xPosition = rightButtonX;
-        this.nextpage.yPosition = guiTop + 17;
+        GuiRecipe.typeBar.labelTooltip = NEIClientUtils.translate("recipe.tab.view_all.tooltip");
+        GuiRecipe.typeBar.color = ColorUtils.recipeTitle.getColor();
+        GuiRecipe.typeBar.hoverColor = ColorUtils.recipeTitleHover.getColor();
+        updateNavigation();
+    }
 
-        this.container.x = this.guiLeft + 3;
-        this.container.y = this.guiTop + 32;
-        this.container.h = this.ySize - 32 - 4;
+    private void updateNavigation() {
+        GuiRecipe.typeBar.enabled = this.currenthandlers.size() > 1;
+        GuiRecipe.typeBar.label = this.handler.original.getRecipeName().trim();
+        GuiRecipe.search.setAvailable(this.handler.searchingAvailable());
+        GuiRecipe.search.enabled = this.handlerPages.getNumPages() > 1;
+        // a page with every recipe filtered out still counts as one
+        GuiRecipe.search
+                .setPages(this.handlerPages.getCurrentPageIndex() + 1, Math.max(1, this.handlerPages.getNumPages()));
+    }
 
-        GuiRecipe.toggleSearch.icon = new DrawableBuilder("nei:textures/nei_sprites.png", 0, 76, 10, 10).build();
-        GuiRecipe.toggleSearch.w = GuiRecipe.toggleSearch.h = 12;
-        GuiRecipe.toggleSearch.x = this.guiLeft + BORDER_PADDING + BUTTON_WIDTH;
-        GuiRecipe.toggleSearch.y = this.guiTop + 17;
+    private void layoutWindow() {
+        this.guiLeft = (this.width - this.xSize) / 2;
 
-        GuiRecipe.searchField.y = this.guiTop + 16;
-        GuiRecipe.searchField.x = this.guiLeft + BORDER_PADDING + BUTTON_WIDTH + GuiRecipe.toggleSearch.w;
-        GuiRecipe.searchField.w = this.xSize - (BORDER_PADDING + BUTTON_WIDTH) * 2 + 1 - GuiRecipe.toggleSearch.w - 45;
-        GuiRecipe.searchField.h = 14;
+        this.screen.w = this.width;
+        this.screen.h = this.height;
 
-        this.typeArea.setBounds(
-                this.prevtype.xPosition + BUTTON_WIDTH,
-                this.prevtype.yPosition,
-                this.nexttype.xPosition - this.prevtype.xPosition - BUTTON_WIDTH - 1,
-                BUTTON_HEIGHT);
-        this.pageArea.setBounds(
-                this.prevpage.xPosition + BUTTON_WIDTH,
-                this.prevpage.yPosition,
-                this.nextpage.xPosition - this.prevpage.xPosition - BUTTON_WIDTH - 1,
-                BUTTON_HEIGHT);
+        this.container.x = this.guiLeft + BORDER_PADDING;
+        this.container.y = this.guiTop + HEADER_HEIGHT;
 
-        this.buttonList.addAll(Arrays.asList(this.prevtype, this.nexttype, this.prevpage, this.nextpage));
-        if (this.currenthandlers.size() == 1) {
-            this.prevtype.visible = false;
-            this.nexttype.visible = false;
+        placeNavigation();
+        placeSidePanels();
+    }
+
+    private int fitWindowContentWidth(int scrollInset) {
+        final int minWidth = NEIClientConfig.getIntSetting("inventory.guirecipe.minWidth");
+        final int maxWidth = this.width - BORDER_PADDING * 2 - scrollInset;
+
+        if (this.handlerInfo == null) {
+            return Math.min(minWidth, maxWidth);
         }
 
-        this.recipeTabs.update(this);
+        this.recipeCatalyst.setAvailableHeight(this.ySize);
+        this.recipeOptions.setAvailableHeight(this.ySize);
+
+        final int desiredWidth = this.handlerInfo.isAllowOverflowX()
+                ? Math.max(this.handlerInfo.getWindowWidth(), this.handlerPages.getMaxRecipeWidth())
+                : this.handlerInfo.getWindowWidth();
+        final int sideWidth = Math.max(
+                this.recipeCatalyst.isVisible() ? this.recipeCatalyst.w - 5 : 0,
+                this.recipeOptions.isVisible() ? this.recipeOptions.w - 5 : 0);
+
+        return Math.min(maxWidth - sideWidth * 2, Math.max(minWidth - scrollInset, desiredWidth));
+    }
+
+    private int windowChrome() {
+        return BORDER_PADDING * 2 + this.scrollInset;
+    }
+
+    private void fitWindow() {
+        final int trackInset = UIWidgetTexture.SCROLL_TRACK_WIDTH + SCROLL_CONTENT_GAP - SCROLL_BORDER_SHIFT;
+        // the height splits recipes into pages, so it must not depend on the current page's scroll track
+        final boolean horizontalScroll = this.handlerPages.getMaxRecipeWidth()
+                > fitWindowContentWidth(this.handlerPages.needsVerticalScroll() ? trackInset : 0);
+
+        this.scrollInset = this.handlerPages.currentPageNeedsVerticalScroll() ? trackInset : 0;
+        final int windowWidth = fitWindowContentWidth(this.scrollInset) + windowChrome();
+
+        if (windowWidth != this.xSize) {
+            this.xSize = windowWidth;
+            layoutWindow();
+        }
+
+        updateContainerSize(horizontalScroll);
     }
 
     protected void refreshContainer() {
 
+        if (this.catalystsVersion != RecipeCatalysts.getVersion()) {
+            this.catalystsVersion = RecipeCatalysts.getVersion();
+            this.recipeCatalyst.setCatalysts(RecipeCatalysts.getRecipeCatalysts(this.handler.original));
+            // the catalyst width changes the window width, so the page has to be placed again
+            this.lastPage = -1;
+        }
+
+        if (this.optionsVersion != GuiRecipeOptions.getVersion()) {
+            applyRecipeOptions();
+        }
+
+        this.handler.updateOptions();
+
         if (this.handlerPages.rebuildPages() || this.lastPage != this.handlerPages.getCurrentPageIndex()) {
             this.lastPage = this.handlerPages.getCurrentPageIndex();
-            updateContainerSize();
+            updateNavigation();
+            fitWindow();
 
             this.container.setWidgets(this.handlerPages.getCurrentPageWidgets());
 
-            if (!this.handlerInfo.isAllowOverflowX() && this.handlerInfo.getWidth() > this.xSize - 6) {
-                this.container.setPaddingInline(0, 2);
-                this.container.setHorizontalScroll(ScrollBar.defaultHorizontalBar().setTrackPadding(1, 0, 1, 0));
+            final boolean verticalScroll = !this.handlerInfo.isAllowOverflowY()
+                    && this.handlerPages.currentPageNeedsVerticalScroll();
+
+            if (isWiderThanWindow(this.handlerPages.getCurrentPageWidth())) {
+                this.container.setHorizontalScroll(
+                        UIWidgetTexture.horizontalScrollBar()
+                                .setTrackPadding(0, 0, verticalScroll ? -SCROLL_CONTENT_GAP : 0, 0));
             } else {
                 this.container.setPaddingInline(0, 0);
                 this.container.setHorizontalScroll(null);
             }
 
-            if (this.handlerInfo.isAllowOverflowY()) {
+            if (!verticalScroll) {
+                this.container.setPaddingBlock(0, 0);
                 this.container.setVerticalScroll(null);
-            } else if (this.container.w == this.xSize - 6) {
-                this.container.setVerticalScroll(VERTICAL_SCROLLBAR);
             } else {
                 this.container.setVerticalScroll(
-                        ScrollBar.defaultVerticalBar().setOverflowType(OverflowType.OVERLAY)
-                                .setTrackPadding(-8, 0, 0, 0));
+                        UIWidgetTexture.verticalScrollBar().setTrackPadding(SCROLL_CONTENT_GAP, 0, 0, 0));
             }
         }
 
-        this.recipeCatalyst.setCatalysts(RecipeCatalysts.getRecipeCatalysts(this.handler.original));
         this.container.update();
+    }
+
+    private void applyRecipeOptions() {
+        this.optionsVersion = GuiRecipeOptions.getVersion();
+        this.handler
+                .applyOptions(this.recipeOptions.getFilters(), getRecipeSorters(), GuiRecipe.search::getRecipeFilter);
+    }
+
+    protected List<IRecipeSorter> getRecipeSorters() {
+        return this.recipeOptions.getSorters();
+    }
+
+    protected int getDefaultRecipeType() {
+        return 0;
     }
 
     public static IRecipeFilter getRecipeListFilter() {
@@ -433,42 +478,85 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         return recipeFilter.filters.size() == 1 ? recipeFilter.filters.get(0) : recipeFilter;
     }
 
+    private static void onCurrentScreen(Consumer<GuiRecipe<?>> action) {
+        if (NEIClientUtils.mc().currentScreen instanceof GuiRecipe<?>guiRecipe) {
+            action.accept(guiRecipe);
+        }
+    }
+
     public static ItemFilter getSearchItemFilter() {
-        return GuiRecipe.searchField.getFilter();
+        return GuiRecipe.search.getFilter();
     }
 
     protected void setRecipePage(int idx) {
         this.recipetype = (this.currenthandlers.size() + idx) % this.currenthandlers.size();
-        this.handler = new SearchRecipeHandler<>(this.currenthandlers.get(this.recipetype));
+        this.handler = new SearchRecipeHandler<>(
+                this.currenthandlers.get(this.recipetype),
+                GuiRecipe.getRecipeListFilter());
         this.handlerInfo = GuiRecipeTab.getHandlerInfo(this.handler.original);
-        updateContainerSize();
-        this.handlerPages = new RecipePageManager(this.handler, this.handlerInfo, this.container);
-        this.prevpage.enabled = this.nextpage.enabled = this.handlerPages.getNumPages() > 1;
+        this.catalystsVersion = RecipeCatalysts.getVersion();
+        this.recipeCatalyst.setCatalysts(RecipeCatalysts.getRecipeCatalysts(this.handler.original));
+        this.recipeOptions.refresh();
+        GuiRecipe.search.reset();
+        applyRecipeOptions();
+        this.handlerPages = new RecipePageManager(
+                this.handler,
+                this.handlerInfo,
+                this.container,
+                this.viewStates.computeIfAbsent(this.handler.original, k -> new ViewStates()));
+        fitWindow();
+        this.handlerPages.rebuildPages();
+        // the pages decide whether the window needs room for the scroll track
+        fitWindow();
+        this.handlerPages.rebuildPages();
         this.lastPage = -1;
 
-        GuiRecipe.searchField.setText("");
-        GuiRecipe.searchField.setVisible(false);
-        GuiRecipe.toggleSearch.state = 0;
+        updateNavigation();
 
         this.container.setVerticalScrollOffset(0);
         this.container.setHorizontalScrollOffset(0);
-        this.recipeTabs.update(this);
+        this.recipeTabs.update(this.currenthandlers, this.recipetype);
     }
 
-    private void updateContainerSize() {
-        final int width = this.xSize - 6;
-        this.container.w = Math.max(width, this.handlerInfo.getWidth());
-        this.container.h = this.ySize - 32 - 4;
+    private void placeNavigation() {
+        final int maxNavWidth = NEIClientConfig.getIntSetting("inventory.guirecipe.minWidth") + BORDER_PADDING * 2;
+        final int navWidth = Math.min(this.xSize, maxNavWidth);
+        final int navLeft = (this.width - navWidth) / 2;
+        final int tabsWidth = Math.min(this.width, maxNavWidth);
 
-        if (!this.handlerInfo.isAllowOverflowX() && this.handlerInfo.getWidth() > width) {
-            this.container.w = width;
-            this.container.h -= 8;
+        GuiRecipe.typeBar.place(navLeft + BORDER_PADDING, this.guiTop + 5, navWidth - BORDER_PADDING * 2);
+
+        GuiRecipe.search.place(
+                GuiRecipe.typeBar.x,
+                GuiRecipe.typeBar.y + GuiRecipe.typeBar.h + NavigationBar.GAP,
+                GuiRecipe.typeBar.w);
+
+        this.recipeTabs.place((this.width - tabsWidth) / 2, tabsWidth, this.guiTop);
+    }
+
+    private void updateContainerSize(boolean horizontalScroll) {
+        this.container.w = this.xSize - windowChrome();
+        this.container.h = this.ySize - HEADER_HEIGHT - BORDER_PADDING;
+
+        if (horizontalScroll) {
+            this.container.h -= UIWidgetTexture.SCROLL_TRACK_WIDTH - SCROLL_BORDER_SHIFT;
         }
     }
 
+    private boolean isWiderThanWindow(int recipesWidth) {
+        return recipesWidth > this.xSize - windowChrome();
+    }
+
     public int openTargetRecipe(RecipeId recipeId) {
-        int refIndex = -1;
-        int recipetype = 0;
+        return openTargetRecipe(recipeId, null);
+    }
+
+    /**
+     * @param pinnedIngredients when not null, the found recipe is paused with these ingredients shown
+     */
+    public int openTargetRecipe(RecipeId recipeId, List<ItemStack> pinnedIngredients) {
+        int recipeIndex = -1;
+        int recipetype = -1;
 
         this.recipeId = recipeId;
 
@@ -481,10 +569,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
                     recipetype = j;
 
                     if (!this.recipeId.getIngredients().isEmpty()) {
-                        refIndex = SearchRecipeHandler.findFirst(
+                        recipeIndex = SearchRecipeHandler.findFirst(
                                 localHandler,
-                                recipeIndex -> this.recipeId
-                                        .equalsIngredients(localHandler.getIngredientStacks(recipeIndex)));
+                                ri -> this.recipeId.equalsIngredients(localHandler.getIngredientStacks(ri)));
                     }
 
                     break;
@@ -492,18 +579,29 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             }
         }
 
-        setRecipePage(recipetype);
-        this.handlerPages.gotoRefIndex(Math.max(0, refIndex));
+        if (recipetype < 0) {
+            recipetype = getDefaultRecipeType();
+        }
 
-        return refIndex;
+        setRecipePage(recipetype);
+
+        if (recipeIndex >= 0) {
+            this.handlerPages.gotoRecipeIndex(recipeIndex);
+
+            if (pinnedIngredients != null) {
+                this.handlerPages.pinRecipe(recipeIndex, pinnedIngredients);
+            }
+        }
+
+        return recipeIndex;
     }
 
     public Recipe getFocusedRecipe() {
         final Point mouse = GuiDraw.getMousePosition();
         final Widget activeWidget = this.container.getWidgetUnderMouse(mouse.x, mouse.y);
 
-        if (activeWidget instanceof NEIRecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mouse.x, mouse.y)) {
-            return recipeWidget.getRecipe();
+        if (activeWidget instanceof RecipeWidget recipeWidget && recipeWidget.isFocusedRecipe(mouse.x, mouse.y)) {
+            return Recipe.of(recipeWidget.getRecipeHandlerRef());
         }
 
         return null;
@@ -513,7 +611,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         final Point mouse = GuiDraw.getMousePosition();
         final Widget activeWidget = this.container.getWidgetUnderMouse(mouse.x, mouse.y);
 
-        if (activeWidget instanceof NEIRecipeWidget recipeWidget) {
+        if (activeWidget instanceof RecipeWidget recipeWidget) {
             final PositionedStack hovered = recipeWidget.getPositionedStackMouseOver(mouse.x, mouse.y);
 
             if (hovered != null) {
@@ -530,7 +628,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         final EmptyContainer slotcontainer = (EmptyContainer) inventorySlots;
         slotcontainer.setActiveStack(null);
 
-        if (activeWidget instanceof NEIRecipeWidget recipeWidget) {
+        if (activeWidget instanceof RecipeWidget recipeWidget) {
             final PositionedStack hovered = recipeWidget.getPositionedStackMouseOver(mousex, mousey);
 
             if (hovered != null) {
@@ -539,7 +637,9 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             }
         }
 
-        final PositionedStack activeStack = this.recipeCatalyst.getPositionedStackMouseOver(mousex, mousey);
+        final PositionedStack activeStack = this.recipeCatalyst.isVisible()
+                ? this.recipeCatalyst.getPositionedStackMouseOver(mousex, mousey)
+                : null;
 
         if (activeStack != null) {
             slotcontainer.setActiveStack(activeStack.item);
@@ -547,6 +647,10 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
 
         return null;
+    }
+
+    public HandlerInfo getHandlerInfo() {
+        return this.handlerInfo;
     }
 
     public String getHandlerName() {
@@ -557,15 +661,26 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         return this.handler.original;
     }
 
+    SearchRecipeHandler<H> getSearchHandler() {
+        return this.handler;
+    }
+
+    int getNumRecipes() {
+        return this.handlerPages.getNumRecipes();
+    }
+
     public List<Integer> getRecipeIndices() {
         return this.handlerPages.getRecipeIndices();
+    }
+
+    public List<Integer> getFilteredRecipes() {
+        return this.handler.getFilteredRecipes();
     }
 
     @Override
     public void keyTyped(char c, int i) {
 
-        if (GuiRecipe.searchField.isVisible() && GuiRecipe.searchField.focused()
-                && GuiRecipe.searchField.handleKeyPress(i, c)) {
+        if (GuiRecipe.search.handleKeyPress(i, c)) {
             return;
         }
 
@@ -575,24 +690,17 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             return;
         }
 
-        if (GuiRecipe.searchField.isVisible() && GuiRecipe.searchField.focused()) {
-            GuiRecipe.searchField.lastKeyTyped(i, c);
+        if (GuiRecipe.search.isFocused()) {
+            GuiRecipe.search.lastKeyTyped(i, c);
+            GuiRecipe.search.onHotkeyPressed();
             return;
         }
 
-        if (this.recipeCatalyst.isShowWidget()) {
-            if (this.recipeCatalyst.handleKeyPress(i, c)) {
-                return;
-            }
-
-            this.recipeCatalyst.lastKeyTyped(i, c);
-        }
-
-        if (this.container.handleKeyPress(i, c)) {
+        if (this.screen.handleKeyPress(i, c)) {
             return;
         }
 
-        this.container.lastKeyTyped(i, c);
+        this.screen.lastKeyTyped(i, c);
 
         if (GuiContainerManager.getManager(this).lastKeyTyped(i, c)) {
             return;
@@ -601,7 +709,24 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         if (i == mc.gameSettings.keyBindInventory.getKeyCode()) {
             this.mc.displayGuiScreen(getFirstScreenGeneral());
             NEICPH.sendRequestContainer();
-        } else if (KeyManager.isKeyDown("recipe.back")) {
+        }
+    }
+
+    @Override
+    public boolean onHotkeyPressed() {
+        if (GuiRecipe.search.onHotkeyPressed()
+                || this.recipeCatalyst.isVisible() && this.recipeCatalyst.onHotkeyPressed()
+                || this.container.onHotkeyPressed()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    @Override
+    public boolean onScreenHotkeyPressed() {
+
+        if (KeyManager.isKeyDown("recipe.back")) {
             this.mc.displayGuiScreen(this.prevGui);
         } else if (KeyManager.isKeyDown("recipe.prev_machine")) {
             prevType();
@@ -611,42 +736,20 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             prevPage();
         } else if (KeyManager.isKeyDown("recipe.next_recipe")) {
             nextPage();
+        } else {
+            return false;
         }
+
+        return true;
     }
 
     @Override
     protected void mouseClicked(int mousex, int mousey, int button) {
-
-        if (this.handler != null && this.handler.searchingAvailable()) {
-            if (GuiRecipe.toggleSearch.contains(mousex, mousey)) {
-                GuiRecipe.toggleSearch.handleClick(mousex, mousey, button);
-            } else if (GuiRecipe.searchField.contains(mousex, mousey)) {
-                GuiRecipe.searchField.handleClick(mousex, mousey, button);
-            } else {
-                GuiRecipe.searchField.onGuiClick(mousex, mousey);
-            }
-        }
-
-        if (this.recipeCatalyst.isShowWidget() && this.recipeCatalyst.handleClick(mousex, mousey, button)) {
+        if (this.screen.handleClick(mousex, mousey, button)) {
             return;
-        }
-
-        try (CompatibilityHacks compatibilityHacks = new CompatibilityHacks()) {
-            if (this.container.handleClick(mousex, mousey, button)) {
-                return;
-            }
         }
 
         if (this.recipeTabs.mouseClicked(mousex, mousey, button)) {
-            return;
-        }
-
-        if (button == 0 && isHandlerTitleHovered(mousex, mousey)) {
-            if (this instanceof GuiCraftingRecipe) {
-                GuiCraftingRecipe.openRecipeGui("all");
-            } else if (this instanceof GuiUsageRecipe) {
-                GuiUsageRecipe.openRecipeGui("all");
-            }
             return;
         }
 
@@ -655,11 +758,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     @Override
     protected void mouseClickMove(int mousex, int mousey, int button, long heldTime) {
-        if (this.recipeCatalyst.isShowWidget()) {
-            this.recipeCatalyst.mouseDragged(mousex, mousey, button, heldTime);
-        }
-
-        this.container.mouseDragged(mousex, mousey, button, heldTime);
+        this.screen.mouseDragged(mousex, mousey, button, heldTime);
         super.mouseClickMove(mousex, mousey, button, heldTime);
     }
 
@@ -667,12 +766,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     protected void mouseMovedOrUp(int mousex, int mousey, int state) {
 
         if (state != -1) {
-
-            if (this.recipeCatalyst.isShowWidget()) {
-                this.recipeCatalyst.mouseUp(mousex, mousey, state);
-            }
-
-            this.container.mouseUp(mousex, mousey, state);
+            this.screen.mouseUp(mousex, mousey, state);
         }
 
         super.mouseMovedOrUp(mousex, mousey, state);
@@ -682,11 +776,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     public void mouseScrolled(int scroll) {
         // Height hacking is not necessary here since mouse scrolling is a new feature,
         // added in
-        // GTNH NEI. So no old mods will use this. Though not hacking the height here
-        // does mean that
-        // the value of the height field will be different from in other mouseover
-        // methods, which
-        // could be confusing...
+        // GTNH NEI. So no old mods will use this.
 
         // First, invoke scroll handling over recipe handler tabbar. Makes sure it is
         // not overwritten by recipe
@@ -695,20 +785,14 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
         final Point mouse = GuiDraw.getMousePosition();
 
-        if (this.recipeCatalyst.isShowWidget() && this.recipeCatalyst.onMouseWheel(scroll, mouse.x, mouse.y)) {
+        if (this.screen.onMouseWheel(scroll, mouse.x, mouse.y)) {
             return;
-        }
-
-        try (CompatibilityHacks compatibilityHacks = new CompatibilityHacks()) {
-            if (this.container.onMouseWheel(scroll, mouse.x, mouse.y)) {
-                return;
-            }
         }
 
         // If shift is held, try switching to the next recipe handler. Replicates the
         // GuiRecipeTabs.mouseScrolled()
         // without the checking for the cursor being inside the tabbar.
-        if (NEIClientUtils.shiftKey() || this.typeArea.contains(mouse)) {
+        if (NEIClientUtils.shiftKey() || GuiRecipe.typeBar.contains(mouse.x, mouse.y)) {
             if (scroll < 0) {
                 nextType();
             } else {
@@ -722,9 +806,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         // recipe page.
         if (NEIClientConfig.getBooleanSetting("inventory.guirecipe.scrollPages")
                 && this.container.boundsInside().contains(mouse.x, mouse.y)
-                || this.pageArea.contains(mouse)
-                        && (!this.handler.searchingAvailable() || !GuiRecipe.toggleSearch.contains(mouse.x, mouse.y))
-                        && (!GuiRecipe.searchField.isVisible() || !GuiRecipe.searchField.contains(mouse.x, mouse.y))) {
+                || GuiRecipe.search.contains(mouse.x, mouse.y) && !GuiRecipe.search.overSearch(mouse.x, mouse.y)) {
 
             if (scroll > 0) {
                 prevPage();
@@ -740,41 +822,23 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
         this.handler.original.onUpdate();
         refreshContainer();
-
-        this.recipeCatalyst.setAvailableHeight(this.ySize - 5);
-        this.recipeCatalyst.y = this.guiTop;
-        this.recipeCatalyst.x = this.guiLeft - this.recipeCatalyst.w + 4;
+        placeSidePanels();
         this.recipeCatalyst.update();
+    }
+
+    private void placeSidePanels() {
+        this.recipeCatalyst.y = this.guiTop;
+        this.recipeCatalyst.x = this.guiLeft - this.recipeCatalyst.w + 5;
+
+        this.recipeOptions.place(this.guiLeft + this.xSize - BORDER_PADDING, this.guiTop);
     }
 
     @Override
     public List<String> handleTooltip(GuiContainer gui, int mousex, int mousey, List<String> currenttip) {
 
-        if (this.recipeCatalyst.isShowWidget()) {
-            currenttip = this.recipeCatalyst.handleTooltip(mousex, mousey, currenttip);
-        }
-
-        try (CompatibilityHacks compatibilityHacks = new CompatibilityHacks()) {
-            currenttip = this.container.handleTooltip(mousex, mousey, currenttip);
-        }
+        currenttip = this.screen.handleTooltip(mousex, mousey, currenttip);
 
         this.recipeTabs.handleTooltip(mousex, mousey, currenttip);
-
-        if (currenttip.isEmpty() && isHandlerTitleHovered(mousex, mousey)) {
-            currenttip.add(NEIClientUtils.translate("recipe.tab.view_all.tooltip"));
-        }
-
-        if (currenttip.isEmpty() && GuiRecipe.searchField.isVisible()
-                && new Rectangle(GuiRecipe.searchField.x + GuiRecipe.searchField.w, 15, 44, 16)
-                        .contains(mousex - this.guiLeft, mousey - this.guiTop)) {
-
-            final String pageInfo = String
-                    .format("%d/%d", this.handlerPages.getCurrentPageIndex() + 1, this.handlerPages.getNumPages());
-
-            if (this.fontRendererObj.getStringWidth(pageInfo) >= 45) {
-                currenttip.add(pageInfo);
-            }
-        }
 
         return currenttip;
     }
@@ -784,7 +848,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             List<String> currenttip) {
         final Widget activeWidget = this.container.getWidgetUnderMouse(mousex, mousey);
 
-        if (activeWidget instanceof NEIRecipeWidget recipeWidget) {
+        if (activeWidget instanceof RecipeWidget recipeWidget) {
             currenttip = recipeWidget.handleItemTooltip(itemstack, mousex, mousey, currenttip);
         }
 
@@ -793,32 +857,25 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     @Override
     public Map<String, String> handleHotkeys(GuiContainer gui, int mousex, int mousey, Map<String, String> hotkeys) {
-
-        if (this.recipeCatalyst.isShowWidget()) {
-            hotkeys = this.recipeCatalyst.handleHotkeys(mousex, mousey, hotkeys);
-        }
-
-        try (CompatibilityHacks compatibilityHacks = new CompatibilityHacks()) {
-            hotkeys = this.container.handleHotkeys(mousex, mousey, hotkeys);
-        }
-
-        return hotkeys;
+        return this.screen.handleHotkeys(mousex, mousey, hotkeys);
     }
 
-    private void nextPage() {
+    void nextPage() {
         this.handlerPages.changePage(1);
     }
 
-    private void prevPage() {
+    void prevPage() {
         this.handlerPages.changePage(-1);
     }
 
     protected void nextType() {
-        setRecipePage(++recipetype);
+        if (this.currenthandlers.size() <= 1) return;
+        setRecipePage(++this.recipetype);
     }
 
     protected void prevType() {
-        setRecipePage(--recipetype);
+        if (this.currenthandlers.size() <= 1) return;
+        setRecipePage(--this.recipetype);
     }
 
     public GuiRecipeCatalyst getRecipeCatalystWidget() {
@@ -831,7 +888,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         this.recipetype = this.currenthandlers.indexOf(this.handler.original);
 
         setRecipePage(this.recipetype);
-        this.handlerPages.changePage(currentPage);
+        this.handlerPages.changePage(currentPage - this.handlerPages.getCurrentPageIndex());
 
         refreshContainer();
     }
@@ -839,90 +896,18 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     @Override
     public void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         GL11.glTranslatef(-guiLeft, -guiTop, 0);
-        this.container.draw(mouseX, mouseY);
-
-        if (NEIClientConfig.getJEIStyleRecipeCatalysts() != 0 && this.recipeCatalyst.isShowWidget()) {
-            this.recipeCatalyst.draw(mouseX, mouseY);
-        }
-
+        this.screen.draw(mouseX, mouseY);
         GL11.glTranslatef(guiLeft, guiTop, 0);
     }
 
     @Override
     public void drawGuiContainerBackgroundLayer(float f, int mouseX, int mouseY) {
-        BG_TEXTURE.draw(
-                this.guiLeft - TRANSPARENCY_BORDER,
-                this.guiTop - TRANSPARENCY_BORDER,
-                this.xSize + TRANSPARENCY_BORDER * 2,
-                this.ySize + TRANSPARENCY_BORDER * 2,
-                BORDER_PADDING + TRANSPARENCY_BORDER,
-                BORDER_PADDING + TRANSPARENCY_BORDER,
-                BORDER_PADDING + TRANSPARENCY_BORDER,
-                BORDER_PADDING + TRANSPARENCY_BORDER);
-
+        GL11.glColor4f(1, 1, 1, 1);
+        UIRecipeTexture.WINDOW.draw(this.guiLeft, this.guiTop, this.xSize, this.ySize);
         drawJEITabs(mouseX, mouseY);
     }
 
     private void drawJEITabs(int mouseX, int mouseY) {
-        final int textMiddle = (BUTTON_WIDTH - this.fontRendererObj.FONT_HEIGHT) / 2;
-
-        drawRect(
-                this.typeArea.x,
-                this.typeArea.y,
-                this.typeArea.x + this.typeArea.width,
-                this.typeArea.y + this.typeArea.height,
-                0x30000000);
-        drawRect(
-                this.pageArea.x,
-                this.pageArea.y,
-                this.pageArea.x + this.pageArea.width,
-                this.pageArea.y + this.pageArea.height,
-                0x30000000);
-
-        final String handlerTitle = this.handler.original.getRecipeName().trim();
-        final int titleColor = getHandlerTitleColor(isHandlerTitleHovered(mouseX, mouseY));
-        drawCenteredString(
-                this.fontRendererObj,
-                handlerTitle,
-                this.guiLeft + this.xSize / 2,
-                this.typeArea.y + textMiddle,
-                titleColor);
-
-        if (this.handler.searchingAvailable()) {
-            GuiRecipe.toggleSearch.draw(mouseX, mouseY);
-        }
-
-        if (GuiRecipe.searchField.isVisible()) {
-            GuiRecipe.searchField.draw(mouseX, mouseY);
-        }
-
-        if (GuiRecipe.searchField.isVisible()) {
-            final String recipePage = NEIClientUtils.cropText(
-                    this.fontRendererObj,
-                    String.format(
-                            "%d/%d",
-                            this.handlerPages.getCurrentPageIndex() + 1,
-                            this.handlerPages.getNumPages()),
-                    45);
-            drawCenteredString(
-                    this.fontRendererObj,
-                    recipePage,
-                    GuiRecipe.searchField.x + GuiRecipe.searchField.w + 22,
-                    this.pageArea.y + textMiddle,
-                    0xffffff);
-        } else {
-            final String recipePage = NEIClientUtils.translate(
-                    "recipe.page",
-                    this.handlerPages.getCurrentPageIndex() + 1,
-                    this.handlerPages.getNumPages());
-            drawCenteredString(
-                    this.fontRendererObj,
-                    recipePage,
-                    this.guiLeft + this.xSize / 2,
-                    this.pageArea.y + textMiddle,
-                    0xffffff);
-        }
-
         if (NEIClientConfig.areJEIStyleTabsVisible()) {
             RenderHelper.enableGUIStandardItemLighting();
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f);
@@ -931,17 +916,12 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         }
     }
 
-    private boolean isHandlerTitleHovered(int mousex, int mousey) {
-        final String handlerTitle = this.handler.original.getRecipeName().trim();
-        final int titleWidth = this.fontRendererObj.getStringWidth(handlerTitle);
-        final int textMiddle = (BUTTON_WIDTH - this.fontRendererObj.FONT_HEIGHT) / 2;
-        final int titleX = this.guiLeft + (this.xSize - titleWidth) / 2;
-        final int titleY = this.prevtype.yPosition + textMiddle;
-        return new Rectangle(titleX, titleY, titleWidth, this.fontRendererObj.FONT_HEIGHT).contains(mousex, mousey);
-    }
-
-    private int getHandlerTitleColor(boolean hovered) {
-        return hovered ? ColorUtils.recipeTitleHover.getColor() : ColorUtils.recipeTitle.getColor();
+    private void openAllHandlers() {
+        if (this instanceof GuiCraftingRecipe) {
+            GuiCraftingRecipe.openRecipeGui("all");
+        } else if (this instanceof GuiUsageRecipe) {
+            GuiUsageRecipe.openRecipeGui("all");
+        }
     }
 
     @Override
@@ -954,8 +934,23 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         return this.firstGuiGeneral;
     }
 
-    public Point getRecipePosition(int recipe) {
-        return getRefIndexPosition(getRecipeIndices().indexOf(recipe));
+    public Point getRecipePosition(int recipeIndex) {
+
+        for (Widget widget : this.container.getWidgets()) {
+            if (widget instanceof RecipeWidget recipeWidget && recipeWidget.containsRecipeIndex(recipeIndex)) {
+                return new Point(
+                        recipeWidget.x - this.guiLeft,
+                        recipeWidget.y - this.guiTop + recipeWidget.getHandlerInfo().getYShift());
+            }
+        }
+
+        return new Point(0, 0);
+    }
+
+    public Point getRecipeMousePosition(int recipeIndex) {
+        final Point mouse = GuiDraw.getMousePosition();
+        final Point recipePosition = getRecipePosition(recipeIndex);
+        return new Point(mouse.x - this.guiLeft - recipePosition.x, mouse.y - this.guiTop - recipePosition.y);
     }
 
     protected Point getRefIndexPosition(int refIndex) {
@@ -967,7 +962,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         final List<Widget> children = this.container.getWidgets();
 
         if (refIndex >= 0 && refIndex < children.size()
-                && children.get(refIndex) instanceof NEIRecipeWidget recipeWidget) {
+                && children.get(refIndex) instanceof RecipeWidget recipeWidget) {
             return new Point(
                     recipeWidget.x - this.guiLeft,
                     recipeWidget.y - this.guiTop + recipeWidget.getHandlerInfo().getYShift());
@@ -995,13 +990,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
 
     @Override
     public boolean handleDragNDrop(GuiContainer gui, int mousex, int mousey, ItemStack draggedStack, int button) {
-
-        if (GuiRecipe.searchField.isVisible() && GuiRecipe.searchField.contains(mousex, mousey)) {
-            GuiRecipe.searchField.setText(SearchField.getEscapedSearchText(draggedStack));
-            return true;
-        }
-
-        return false;
+        return GuiRecipe.search.handleDragNDrop(mousex, mousey, draggedStack);
     }
 
     @Override
@@ -1009,7 +998,11 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
         final Rectangle4i rect = new Rectangle4i(x, y, w, h);
         // Because some of the handlers *cough avaritia* are oversized
 
-        if (this.recipeCatalyst.isShowWidget() && this.recipeCatalyst.boundsOutside().intersects(rect)) {
+        if (this.recipeCatalyst.isVisible() && this.recipeCatalyst.boundsOutside().intersects(rect)) {
+            return true;
+        }
+
+        if (this.recipeOptions.isVisible() && this.recipeOptions.bounds().intersects(rect)) {
             return true;
         }
 
@@ -1023,7 +1016,7 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
             final int curRecipe = indices.isEmpty() ? 0 : indices.get(0);
             final Recipe recipe = Recipe.of(gRecipe.handler.original, curRecipe);
 
-            return recipe != null ? recipe.getRecipeId() : null;
+            return recipe.getRecipeId();
         }
 
         return null;
@@ -1032,6 +1025,21 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
     // some mods reflect this property
     @Deprecated
     private GuiOverlayButton[] overlayButtons = new GuiOverlayButton[0];
+
+    @Deprecated
+    protected static final RecipeSearchField searchField = search.getSearchField();
+
+    @Deprecated
+    protected static final Button toggleSearch = search.getToggle();
+
+    @Deprecated
+    protected static final RestartableTask updateFilter = search.getFilterTask();
+
+    @Deprecated
+    private GuiButton prevtype;
+
+    @Deprecated
+    private GuiButton nexttype;
 
     @Deprecated
     public EmptyContainer slotcontainer;

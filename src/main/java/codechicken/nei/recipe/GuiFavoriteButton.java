@@ -11,40 +11,26 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 
-import org.lwjgl.opengl.GL11;
-
 import codechicken.lib.gui.GuiDraw;
 import codechicken.nei.BookmarkPanel.BookmarkViewMode;
 import codechicken.nei.FavoriteRecipes;
-import codechicken.nei.Image;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemStackSet;
 import codechicken.nei.KeyManager;
-import codechicken.nei.LayoutManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
-import codechicken.nei.drawable.DrawableBuilder;
-import codechicken.nei.drawable.DrawableResource;
+import codechicken.nei.bookmark.tree.GuiCraftingTree;
+import codechicken.nei.drawable.Drawable;
 import codechicken.nei.recipe.Recipe.RecipeId;
 import codechicken.nei.recipe.Recipe.RecipeIngredient;
+import codechicken.nei.theme.ButtonSkin;
+import codechicken.nei.theme.UIRecipeTexture;
 import codechicken.nei.util.NEIMouseUtils;
 
 public class GuiFavoriteButton extends GuiRecipeButton {
 
     private static final int BUTTON_ID_START = 14;
-
-    protected static final DrawableResource ICON_STATE_OFF = new DrawableBuilder(
-            "nei:textures/nei_sprites.png",
-            10,
-            76,
-            9,
-            10).build();
-    protected static final DrawableResource ICON_STATE_ON = new DrawableBuilder(
-            "nei:textures/nei_sprites.png",
-            19,
-            76,
-            9,
-            10).build();
+    protected static final Drawable ICON_FAVORITE = UIRecipeTexture.ICON_FAVORITE;
 
     protected final Recipe recipe;
     protected boolean favorite = false;
@@ -93,17 +79,18 @@ public class GuiFavoriteButton extends GuiRecipeButton {
     }
 
     @Override
-    protected void drawContent(Minecraft minecraft, int y, int x, boolean mouseOver) {
-        final DrawableResource icon = isFavorite() ? ICON_STATE_ON : ICON_STATE_OFF;
-        final int iconX = this.xPosition + (this.width - icon.width - 1) / 2;
-        final int iconY = this.yPosition + (this.height - icon.height) / 2;
+    protected Drawable getIcon(boolean mouseOver) {
+        return ICON_FAVORITE;
+    }
 
-        GL11.glColor4f(1, 1, 1, this.enabled ? 1 : 0.5f);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        icon.draw(iconX, iconY);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glColor4f(1, 1, 1, 1);
+    @Override
+    protected ButtonSkin getSkin() {
+        return isFavorite() ? UIRecipeTexture.BUTTON_FAVORITE_ACTIVE : super.getSkin();
+    }
+
+    @Override
+    protected void drawContent(Minecraft minecraft, int mouseX, int mouseY, boolean mouseOver) {
+        super.drawContent(minecraft, mouseX, mouseY, mouseOver);
 
         if (!mouseOver) {
             this.selectedResult = null;
@@ -121,12 +108,25 @@ public class GuiFavoriteButton extends GuiRecipeButton {
         return Recipe.of(this.handlerRef);
     }
 
-    public void lastKeyTyped(char keyChar, int keyID) {
+    @Override
+    public void lastKeyTyped(char keyChar, int keyID) {}
+
+    @Override
+    public boolean onHotkeyPressed() {
 
         if (KeyManager.isKeyDown("bookmark.add") && NEIClientUtils.shiftKey()) {
             saveRecipeInBookmark();
+            return true;
         }
 
+        if (KeyManager.isKeyDown("bookmark.open_crafting_tree") && NEIClientUtils.shiftKey()
+                && saveRecipeInBookmark()) {
+            final int groupId = ItemPanels.bookmarkPanel.getGrid().getNextGroupId() - 1;
+            GuiCraftingTree.openCraftingTreeGui(ItemPanels.bookmarkPanel.getGrid(), groupId);
+            return true;
+        }
+
+        return false;
     }
 
     @Override
@@ -134,6 +134,10 @@ public class GuiFavoriteButton extends GuiRecipeButton {
         hotkeys.put(
                 KeyManager.getKeyName("bookmark.add", NEIClientUtils.SHIFT_HASH),
                 translate("recipe.favorite.bookmark_recipe"));
+
+        hotkeys.put(
+                KeyManager.getKeyName("bookmark.open_crafting_tree", NEIClientUtils.SHIFT_HASH),
+                NEIClientUtils.translate("bookmark.group.open_crafting_tree"));
 
         if (this.recipe.getResults().size() > 1) {
             hotkeys.put(
@@ -155,13 +159,22 @@ public class GuiFavoriteButton extends GuiRecipeButton {
         if (this.selectedResult == null) return;
 
         NEIClientUtils.gl2DRenderContext(
-                () -> GuiDraw.drawRect(this.selectedResult.relx, this.selectedResult.rely, 16, 16, 0x66333333));
+                () -> GuiDraw.drawRect(
+                        this.selectedResult.relx,
+                        this.selectedResult.rely,
+                        this.selectedResult.width,
+                        this.selectedResult.height,
+                        0x66333333));
 
-        final Image icon = isFavorite() ? ICON_STATE_ON : ICON_STATE_OFF;
-        final int iconX = this.selectedResult.relx + (16 - icon.width) / 2;
-        final int iconY = this.selectedResult.rely + (18 - icon.height) / 2;
-
-        LayoutManager.drawIcon(iconX, iconY, icon);
+        getSkin().drawIcon(
+                this.selectedResult.relx,
+                this.selectedResult.rely,
+                this.selectedResult.width,
+                this.selectedResult.height + 2,
+                ICON_FAVORITE,
+                this.enabled,
+                false,
+                false);
     }
 
     @Override
@@ -184,8 +197,8 @@ public class GuiFavoriteButton extends GuiRecipeButton {
         return true;
     }
 
-    public void saveRecipeInBookmark() {
-        ItemPanels.bookmarkPanel.addGroup(getRecipesTree(getRecipe()), BookmarkViewMode.TODO_LIST, true);
+    public boolean saveRecipeInBookmark() {
+        return ItemPanels.bookmarkPanel.addGroup(getRecipesTree(getRecipe()), BookmarkViewMode.TODO_LIST, true);
     }
 
     private List<Recipe> getRecipesTree(Recipe mainRecipe) {

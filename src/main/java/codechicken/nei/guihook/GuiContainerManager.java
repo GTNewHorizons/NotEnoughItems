@@ -51,6 +51,7 @@ import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.NEIModContainer;
 import codechicken.nei.recipe.StackInfo;
+import codechicken.nei.recipe.stackinfo.GTFluidStackStringifyHandler;
 import codechicken.nei.util.ItemUntranslator;
 import codechicken.nei.util.ReadableNumberConverter;
 import codechicken.nei.util.RenderTooltipEventHelper;
@@ -229,7 +230,9 @@ public class GuiContainerManager {
     public static String itemCountDetails(ItemStack stack) {
         final FluidStack fluid = StackInfo.getFluid(stack);
         if (fluid != null) {
-            return fluidAmountDetails(fluid.amount * Math.max(1, stack.stackSize));
+            // The fluid of a display item is limited to an int, its stored amount is not
+            final long amount = StackInfo.isFluidDisplayItem(stack) ? StackInfo.getAmountLong(stack) : fluid.amount;
+            return fluidAmountDetails(amount * Math.max(1, stack.stackSize));
         } else {
             return countDetails(
                     stack.stackSize,
@@ -243,17 +246,35 @@ public class GuiContainerManager {
     @SuppressWarnings("unused")
     @Nullable
     public static String fluidAmountDetails(FluidStack fluid) {
-        return fluidAmountDetails(fluid.amount);
+        return fluidAmountDetails(GTFluidStackStringifyHandler.getFluidAmount(fluid));
     }
 
     @Nullable
     public static String fluidAmountDetails(int amount) {
-        return countDetails(
-                amount,
-                144,
-                translate("inventory.tooltip.count.fluid", "%s = %s * %s + %s"),
+        return fluidAmountDetails((long) amount);
+    }
+
+    @Nullable
+    public static String fluidAmountDetails(long amount) {
+        if (amount <= 144) return null;
+
+        final long remainder = amount % 144;
+        final String units = NEIClientUtils.formatNumber(amount / 144);
+
+        if (remainder > 0) {
+            return String.format(
+                    translate("inventory.tooltip.count.fluid", "%s = %s * %s + %s"),
+                    NEIClientUtils.formatFluid(amount),
+                    units,
+                    NEIClientUtils.formatFluid(144),
+                    NEIClientUtils.formatFluid(remainder));
+        }
+
+        return String.format(
                 translate("inventory.tooltip.count.fluid", "%s = %s * %s"),
-                NEIClientUtils::formatFluid);
+                NEIClientUtils.formatFluid(amount),
+                units,
+                NEIClientUtils.formatFluid(144));
     }
 
     /**
@@ -314,7 +335,7 @@ public class GuiContainerManager {
     }
 
     private static int modelviewDepth = -1;
-    private static boolean contextEnabled = false;
+    private static int contextDepth = 0;
     private static final ItemStackSet renderingErrorItems = new ItemStackSet();
 
     public static void drawItem(int offsetX, int offsetY, ItemStack itemstack, FontRenderer fontRenderer,
@@ -411,16 +432,15 @@ public class GuiContainerManager {
     }
 
     public static void enableMatrixStackLogging() {
-        if (!contextEnabled) {
+        if (contextDepth == 0) {
             GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
             modelviewDepth = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
-            contextEnabled = true;
         }
+        contextDepth++;
     }
 
     public static void disableMatrixStackLogging() {
-        if (contextEnabled) {
-            contextEnabled = false;
+        if (contextDepth > 0 && --contextDepth == 0) {
             modelviewDepth = -1;
             GL11.glPopAttrib();
         }
@@ -450,6 +470,7 @@ public class GuiContainerManager {
     }
 
     private int clickHandled = 0;
+    private int hotkeyHandled = 0;
     public final List<IContainerTooltipHandler> instanceTooltipHandlers;
 
     public GuiContainerManager(GuiContainer screen) {
@@ -484,6 +505,7 @@ public class GuiContainerManager {
 
     public void load() {
         clickHandled = 0;
+        hotkeyHandled = 0;
         for (IContainerObjectHandler objectHandler : objectHandlers) objectHandler.load(window);
     }
 
@@ -500,8 +522,59 @@ public class GuiContainerManager {
     public boolean lastKeyTyped(int keyID, char keyChar) {
         if (keyID == 1) return false;
 
+        // hotkeys go before lastKeyTyped, otherwise a third-party handler that consumes every key blocks them
+        if (handleHotkeys()) return true;
+
         for (IContainerInputHandler inputhander : inputHandlers)
             if (inputhander.lastKeyTyped(window, keyChar, keyID)) return true;
+
+        return handleScreenHotkeys();
+    }
+
+    public boolean onHotkeyPressed() {
+        return handleHotkeys() || handleScreenHotkeys();
+    }
+
+    private boolean handleHotkeys() {
+
+        if (window instanceof IGuiHotkeyListener && ((IGuiHotkeyListener) window).onHotkeyPressed()) {
+            return true;
+        }
+
+        for (IContainerInputHandler inputhander : inputHandlers) {
+            if (inputhander.onHotkeyPressed(window)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private boolean handleScreenHotkeys() {
+        return window instanceof IGuiHotkeyListener && ((IGuiHotkeyListener) window).onScreenHotkeyPressed();
+    }
+
+    public boolean handleMouseHotkey() {
+        final int button = Mouse.getEventButton();
+
+        if (button < 0) {
+            return false;
+        }
+
+        if (!Mouse.getEventButtonState()) {
+            // the press has been consumed, so the release must not reach the screen either
+            if ((hotkeyHandled & 1 << button) == 0) {
+                return false;
+            }
+
+            hotkeyHandled &= ~(1 << button);
+            return true;
+        }
+
+        if (KeyManager.handleMouseHotkey(button, this::onHotkeyPressed)) {
+            hotkeyHandled |= 1 << button;
+            return true;
+        }
 
         return false;
     }
@@ -588,7 +661,7 @@ public class GuiContainerManager {
                 tooltip = handler.handleTooltip(window, mousex, mousey, tooltip);
         }
 
-        ItemStack stack = getStackMouseOver(window);
+        ItemStack stack = tooltip.isEmpty() ? getStackMouseOver(window) : null;
         boolean showTooltip = shouldShowTooltip(window);
         if (tooltip.isEmpty() && showTooltip) { // mouseover tip, not holding an item
             font = getFontRenderer(stack);
@@ -621,7 +694,7 @@ public class GuiContainerManager {
 
             if (!secondDisplayName.isEmpty()) {
                 tooltip.add(1, EnumChatFormatting.DARK_GRAY + secondDisplayName + GuiDraw.TOOLTIP_LINESPACE);
-            } else {
+            } else if (!tooltip.get(0).startsWith(GuiDraw.TOOLTIP_HANDLER)) {
                 tooltip.set(0, tooltip.get(0) + GuiDraw.TOOLTIP_LINESPACE);
             }
 
@@ -885,9 +958,11 @@ public class GuiContainerManager {
     }
 
     public void keyTyped(char c, int k) {
-        if (firstKeyTyped(c, k)) return;
+        KeyManager.handleKeyEvent(k, () -> {
+            if (firstKeyTyped(c, k)) return;
 
-        callKeyTyped(window, c, k);
+            callKeyTyped(window, c, k);
+        });
     }
 
     private static void callKeyTyped(GuiContainer window, char c, int k) {

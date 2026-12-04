@@ -36,7 +36,6 @@ import cpw.mods.fml.common.FMLLog;
 public class ItemListLoader {
 
     private static final HashSet<Item> erroredItems = new HashSet<>();
-    private static final HashSet<String> stackTraces = new HashSet<>();
     private static Map<ItemStack, Integer> ordering = new HashMap<>();
 
     private ItemListLoader() {}
@@ -60,11 +59,10 @@ public class ItemListLoader {
             } catch (TimeoutException t) {
                 throw t;
             } catch (Throwable t) {
-                NEIServerUtils.logOnce(
-                        t,
-                        stackTraces,
+                NEIClientUtils.errorOnce(
+                        "ItemListLoader: " + item.toString(),
                         "Ommiting " + item + ":" + damage + " " + item.getClass().getSimpleName(),
-                        item.toString());
+                        t);
             }
         }
     }
@@ -150,8 +148,7 @@ public class ItemListLoader {
         if (item == null) {
             return;
         }
-        if (item instanceof IFluidContainerItem) {
-            IFluidContainerItem fluidItem = (IFluidContainerItem) item;
+        if (item instanceof IFluidContainerItem fluidItem) {
             runChecked(stack, () -> fluidItem.getFluid(stack), "getFluid");
         }
         runChecked(stack, () -> item.isDamaged(stack), "isDamaged");
@@ -294,6 +291,7 @@ public class ItemListLoader {
             updateFilter.restart();
             warmTooltips.restart();
             loadBookmarks.restart();
+            loadHistory.restart();
         }
     };
 
@@ -320,6 +318,14 @@ public class ItemListLoader {
         }
     };
 
+    public static final RestartableTask loadHistory = new RestartableTask("NEI History Loading") {
+
+        @Override
+        public void execute() {
+            ItemPanels.itemPanel.historyPanel.load();
+        }
+    };
+
     public static final RestartableTask refreshItems = new RestartableTask("NEI Item Reordering") {
 
         @Override
@@ -341,6 +347,7 @@ public class ItemListLoader {
             SubsetWidget.updateHiddenItems();
             updateFilter.restart();
             loadBookmarks.restart();
+            loadHistory.restart();
         }
     };
 

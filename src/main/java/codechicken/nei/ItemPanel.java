@@ -75,13 +75,7 @@ public class ItemPanel extends PanelWidget<ItemsPanelGrid> {
     }
 
     public static void updateItemList(ArrayList<ItemStack> newItems) {
-        final ItemsPanelGrid grid = ItemPanels.itemPanel.getGrid();
-
-        if (grid.rawItems.size() != newItems.size()) {
-            grid.setPage(0);
-        }
-
-        grid.setItems(newItems);
+        ItemPanels.itemPanel.getGrid().setItems(newItems);
         ItemPanels.itemPanel.realItems = newItems;
     }
 
@@ -114,7 +108,7 @@ public class ItemPanel extends PanelWidget<ItemsPanelGrid> {
     @Override
     public ItemPanelSlot getSlotMouseOver(int mousex, int mousey) {
         // use ItemPanelSlot for Backwards compat
-        return ItemPanelSlot.of(this.grid.getSlotMouseOver(mousex, mousey));
+        return isVisible() ? ItemPanelSlot.of(this.grid.getSlotMouseOver(mousex, mousey)) : null;
     }
 
     public String getLabelText() {

@@ -30,19 +30,25 @@ import codechicken.nei.ClientHandler;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.Widget;
+import codechicken.nei.api.API;
 import codechicken.nei.drawable.DrawableBuilder;
 import codechicken.nei.drawable.DrawableResource;
+import codechicken.nei.guihook.GuiContainerManager;
+import codechicken.nei.guihook.IContainerTooltipHandler;
 import codechicken.nei.recipe.GuiRecipe;
 import codechicken.nei.recipe.GuiRecipeButton;
 import codechicken.nei.recipe.GuiRecipeTab;
 import codechicken.nei.recipe.HandlerInfo;
 import codechicken.nei.recipe.IRecipeHandler;
-import codechicken.nei.recipe.NEIRecipeWidget;
+import codechicken.nei.recipe.RecipeHandlerRef;
+import codechicken.nei.recipe.RecipeJsonWriter;
+import codechicken.nei.recipe.ShapedRecipeHandler;
 import codechicken.nei.recipe.TemplateRecipeHandler;
 import codechicken.nei.recipe.TemplateRecipeHandler.RecipeTransferRect;
+import codechicken.nei.recipe.widget.RecipeWidget;
 import codechicken.nei.scroll.ScrollContainer;
 
-public class DebugHandlerWidget extends Widget {
+public class DebugHandlerWidget extends Widget implements IContainerTooltipHandler {
 
     private static class HandlerInfoRecord {
 
@@ -58,6 +64,8 @@ public class DebugHandlerWidget extends Widget {
         public boolean showFavorites;
         public boolean showOverlay;
         public boolean showBadge;
+        public int windowWidth;
+        public boolean recipeSpacing;
 
         private String csvLine;
 
@@ -74,6 +82,8 @@ public class DebugHandlerWidget extends Widget {
             this.showFavorites = info.getShowFavoritesButton();
             this.showOverlay = info.getShowOverlayButton();
             this.showBadge = info.getShowBadge();
+            this.windowWidth = info.getWindowWidth();
+            this.recipeSpacing = info.isRecipeSpacing();
             this.csvLine = toCsvLine();
         }
 
@@ -86,6 +96,8 @@ public class DebugHandlerWidget extends Widget {
             this.info.setShowFavoritesButton(this.showFavorites);
             this.info.setShowOverlayButton(this.showOverlay);
             this.info.setShowBadge(this.showBadge);
+            this.info.setWindowWidth(this.windowWidth);
+            this.info.setRecipeSpacing(this.recipeSpacing);
             NEIClientConfig.handlerOrdering.put(this.handlerKey, this.order);
         }
 
@@ -102,6 +114,8 @@ public class DebugHandlerWidget extends Widget {
             this.showFavorites = intOrDefault(parts[8], this.showFavorites ? 1 : 0) == 1;
             this.showOverlay = intOrDefault(parts[9], this.showOverlay ? 1 : 0) == 1;
             this.showBadge = intOrDefault(parts[10], this.showBadge ? 1 : 0) == 1;
+            this.windowWidth = intOrDefault(parts[11], this.windowWidth);
+            this.recipeSpacing = intOrDefault(parts[12], this.recipeSpacing ? 1 : 0) == 1;
 
             apply();
         }
@@ -119,7 +133,9 @@ public class DebugHandlerWidget extends Widget {
                     String.valueOf(this.allowOverflowY ? 1 : 0),
                     String.valueOf(this.showFavorites ? 1 : 0),
                     String.valueOf(this.showOverlay ? 1 : 0),
-                    String.valueOf(this.showBadge ? 1 : 0));
+                    String.valueOf(this.showBadge ? 1 : 0),
+                    String.valueOf(this.windowWidth),
+                    String.valueOf(this.recipeSpacing ? 1 : 0));
         }
 
         public boolean isUnmodified() {
@@ -142,7 +158,7 @@ public class DebugHandlerWidget extends Widget {
     private static final int LABEL_WIDTH = 50;
 
     private static final String TOOLTIP_PREFIX = "debug.RecipeHandler.";
-    private static final String HEADER = "HandlerId,YShift,Height,Width,MultiWidgets,Order,AllowOverflowX,AllowOverflowY,ShowFavorites,ShowOverlay,ShowBadge";
+    private static final String HEADER = "HandlerId,YShift,Height,Width,MultiWidgets,Order,AllowOverflowX,AllowOverflowY,ShowFavorites,ShowOverlay,ShowBadge,WindowWidth,RecipeSpacing";
     private final int[] COLORS = new int[] { 0x2200FF00, 0x22FF0000, 0x220000FF, 0x2200FFFF, 0x22FF00FF, 0x22FFFF00 };
 
     public static DebugHandlerWidget instance = new DebugHandlerWidget();
@@ -152,6 +168,9 @@ public class DebugHandlerWidget extends Widget {
     private Map<String, HandlerInfoRecord> patches = new HashMap<>();
 
     private HandlerInfoRecord record;
+    private RecipeWidget hoveredRecipe;
+    private boolean duplicatesOnly = false;
+    private String duplicatesHandlerId;
 
     private Point dragPoint = null;
     private boolean showWidget = false;
@@ -162,11 +181,19 @@ public class DebugHandlerWidget extends Widget {
             0,
             0,
             176 + TRANSPARENCY_BORDER * 2,
-            166 + TRANSPARENCY_BORDER * 2).build();
+            166 + TRANSPARENCY_BORDER * 2)
+                    .setSlices(
+                            BORDER_PADDING + TRANSPARENCY_BORDER,
+                            BORDER_PADDING + TRANSPARENCY_BORDER,
+                            BORDER_PADDING + TRANSPARENCY_BORDER,
+                            BORDER_PADDING + TRANSPARENCY_BORDER)
+                    .build();
     private static final int BORDER_PADDING = 6;
     private static final int TRANSPARENCY_BORDER = 4;
 
-    public DebugHandlerWidget() {
+    protected DebugHandlerWidget() {
+        GuiContainerManager.addTooltipHandler(this);
+
         this.w = WINDOW_WIDTH;
         this.x = 10;
         this.y = 50;
@@ -200,6 +227,11 @@ public class DebugHandlerWidget extends Widget {
             saveHandlerInfoPatch();
         }, y);
 
+        y = addCheckboxWidget("RecipeSpacing", button -> {
+            record.recipeSpacing = button.value;
+            saveHandlerInfoPatch();
+        }, y);
+
         final LabelWidget readonly = new LabelWidget(0xffffff, true);
 
         readonly.y = y;
@@ -215,7 +247,12 @@ public class DebugHandlerWidget extends Widget {
         y = addTextFieldWidget("Width", HandlerInfo.DEFAULT_WIDTH, (field, oldText) -> {
             record.width = field.getInteger();
             saveHandlerInfoPatch();
-        }, newValue -> newValue >= HandlerInfo.DEFAULT_WIDTH, y);
+        }, newValue -> newValue > 0, y);
+
+        y = addTextFieldWidget("WindowWidth", 0, (field, oldText) -> {
+            record.windowWidth = field.getInteger();
+            saveHandlerInfoPatch();
+        }, newValue -> newValue >= 0, y);
 
         y = addCheckboxWidget("AllowOverflowX", button -> {
             record.allowOverflowX = button.value;
@@ -241,6 +278,22 @@ public class DebugHandlerWidget extends Widget {
             record.showBadge = button.value;
             saveHandlerInfoPatch();
         }, y);
+
+        if (Boolean.getBoolean("nei.recipeOrigins")) {
+            y = addCheckboxWidget("DuplicatesOnly", button -> {
+                this.duplicatesOnly = button.value;
+
+                if (NEIClientUtils.getGuiContainer() instanceof GuiRecipe<?>recipe) {
+                    this.duplicatesHandlerId = getHandlerID(recipe.getHandler());
+                    recipe.forceRefreshPage();
+                }
+            }, y + LINE_HEIGHT / 2);
+
+            // only the handler the checkbox was toggled on is filtered, so switching handlers does not pay for a rescan
+            API.addRecipeFilter(() -> this.duplicatesOnly ? this::isDuplicate : null);
+        }
+
+        y = addExportWidget("ExportRecipes", y);
 
         this.h = 10 + LINE_HEIGHT + y;
         this.container.h = this.h - INLINE_PADDING * 2 - LINE_HEIGHT;
@@ -302,6 +355,45 @@ public class DebugHandlerWidget extends Widget {
         return y + value.h + 1;
     }
 
+    private int addExportWidget(String key, int y) {
+        final LabelWidget label = new LabelWidget(0x888888, false) {
+
+            @Override
+            public List<String> handleTooltip(int mx, int my, List<String> tooltip) {
+                if (contains(mx, my)) {
+                    super.handleTooltip(mx, my, tooltip);
+                    tooltip.add(
+                            EnumChatFormatting.GRAY + NEIClientUtils.translate("debug.RecipeHandler.export.tooltip"));
+                }
+
+                return tooltip;
+            }
+        };
+        final Button value = new Button(NEIClientUtils.translate("debug.RecipeHandler.export")) {
+
+            @Override
+            public boolean onButtonPress(boolean rightclick) {
+                if (rightclick || !(NEIClientUtils.getGuiContainer() instanceof GuiRecipe<?>recipe)) return false;
+
+                RecipeJsonWriter.dump(recipe.getHandler(), recipe.getFilteredRecipes());
+                return true;
+            }
+        };
+
+        value.w = 58;
+        value.h = 16;
+        value.y = label.y = y;
+        value.x = this.w - INLINE_PADDING * 2 - value.w - 1;
+        label.w = value.x;
+
+        label.updateValue(NEIClientUtils.translate(TOOLTIP_PREFIX + key));
+
+        this.container.addWidget(label);
+        this.container.addWidget(value);
+
+        return y + value.h + 1;
+    }
+
     private int addOverrideInfoWidget(String key, int y) {
         final LabelWidget label = new LabelWidget(0x888888, false);
         final LabelWidget value = new LabelWidget(0xffffff, true);
@@ -355,11 +447,7 @@ public class DebugHandlerWidget extends Widget {
                     this.x - TRANSPARENCY_BORDER,
                     this.y - TRANSPARENCY_BORDER,
                     this.w + TRANSPARENCY_BORDER * 2,
-                    this.h + TRANSPARENCY_BORDER * 2,
-                    BORDER_PADDING + TRANSPARENCY_BORDER,
-                    BORDER_PADDING + TRANSPARENCY_BORDER,
-                    BORDER_PADDING + TRANSPARENCY_BORDER,
-                    BORDER_PADDING + TRANSPARENCY_BORDER);
+                    this.h + TRANSPARENCY_BORDER * 2);
             GuiDraw.drawRect(
                     this.x + INLINE_PADDING,
                     this.y + BORDER_PADDING,
@@ -382,7 +470,7 @@ public class DebugHandlerWidget extends Widget {
     public void update() {
         final GuiContainer gui = NEIClientUtils.getGuiContainer();
 
-        if (this.showWidget && gui instanceof GuiRecipe recipe) {
+        if (this.showWidget && gui instanceof GuiRecipe<?>recipe) {
 
             if (this.record == null || !this.record.handlerKey.equals(getHandlerID(recipe.getHandler()))) {
                 final IRecipeHandler handler = recipe.getHandler();
@@ -406,6 +494,8 @@ public class DebugHandlerWidget extends Widget {
                 this.values.get("height").updateValue(String.valueOf(this.record.height));
                 this.values.get("height_readonly").updateValue(String.valueOf(this.record.height));
                 this.values.get("width").updateValue(String.valueOf(this.record.width));
+                this.values.get("windowwidth").updateValue(String.valueOf(this.record.windowWidth));
+                this.values.get("recipespacing").updateValue(String.valueOf(this.record.recipeSpacing));
 
                 this.values.get("multiwidgets").updateValue(String.valueOf(this.record.multiWidgets));
                 this.values.get("allowoverflowx").updateValue(String.valueOf(this.record.allowOverflowX));
@@ -416,6 +506,11 @@ public class DebugHandlerWidget extends Widget {
                 this.values.get("showbadge").updateValue(String.valueOf(this.record.showBadge));
 
                 updateOverride();
+
+                if (this.values.get("duplicatesonly") instanceof CheckboxWidget duplicates) {
+                    duplicates.state = handler instanceof ShapedRecipeHandler ? 0 : 2;
+                    resetDuplicatesOnly();
+                }
 
                 this.container.removeIf(
                         widget -> this.values.get("height") == widget || this.values.get("height_readonly") == widget);
@@ -430,9 +525,24 @@ public class DebugHandlerWidget extends Widget {
         } else {
             this.record = null;
             this.showWidget = false;
+            resetDuplicatesOnly();
         }
 
         this.container.update();
+    }
+
+    private void resetDuplicatesOnly() {
+        if (!this.duplicatesOnly) return;
+
+        this.duplicatesOnly = false;
+
+        if (this.values.get("duplicatesonly") instanceof CheckboxWidget duplicates) {
+            duplicates.updateValue("false");
+        }
+
+        if (NEIClientUtils.getGuiContainer() instanceof GuiRecipe<?>recipe) {
+            recipe.forceRefreshPage();
+        }
     }
 
     @Override
@@ -448,11 +558,7 @@ public class DebugHandlerWidget extends Widget {
     @Override
     public boolean handleKeyPress(int keyID, char keyChar) {
 
-        if (NEIClientConfig.getBooleanSetting("inventory.guirecipe.handlerInfo") && keyID == Keyboard.KEY_D
-                && NEIClientUtils.shiftKey()) {
-            this.showWidget = !this.showWidget;
-            return true;
-        } else if (this.record != null) {
+        if (this.record != null) {
 
             if (this.container.handleKeyPress(keyID, keyChar)) {
                 return true;
@@ -464,6 +570,18 @@ public class DebugHandlerWidget extends Widget {
         }
 
         return false;
+    }
+
+    @Override
+    public boolean onHotkeyPressed() {
+
+        if (NEIClientConfig.getBooleanSetting("inventory.guirecipe.handlerInfo") && Keyboard.isKeyDown(Keyboard.KEY_D)
+                && NEIClientUtils.shiftKey()) {
+            this.showWidget = !this.showWidget;
+            return true;
+        }
+
+        return this.record != null && this.container.onHotkeyPressed();
     }
 
     @Override
@@ -532,8 +650,50 @@ public class DebugHandlerWidget extends Widget {
         }
     }
 
-    public void drawGuiPlaceholder(NEIRecipeWidget widget) {
+    @Override
+    public List<String> handleTooltip(GuiContainer gui, int mousex, int mousey, List<String> tooltip) {
+        final RecipeWidget widget = this.hoveredRecipe;
+        this.hoveredRecipe = null;
+
+        if (widget == null || !this.showWidget || !tooltip.isEmpty()) {
+            return tooltip;
+        }
+
+        final RecipeHandlerRef ref = widget.getRecipeHandlerRef();
+
+        for (List<String> origin : RecipeOrigins.findOrigins(ref.handler, ref.recipeIndex)) {
+            addOriginLines(tooltip, origin);
+        }
+
+        return tooltip;
+    }
+
+    private static void addOriginLines(List<String> tooltip, List<String> lines) {
+        tooltip.add(
+                EnumChatFormatting.WHITE + NEIClientUtils.translate("debug.RecipeHandler.RegisteredBy", lines.get(0))
+                        + GuiDraw.TOOLTIP_LINESPACE);
+
+        for (int i = 1; i < lines.size(); i++) {
+            tooltip.add(EnumChatFormatting.GRAY + lines.get(i));
+        }
+
+        tooltip.add("");
+    }
+
+    // only the handler the checkbox was toggled on is filtered
+    private boolean isDuplicate(IRecipeHandler handler, int recipeIndex) {
+        return !getHandlerID(handler).equals(this.duplicatesHandlerId)
+                || RecipeOrigins.hasDuplicates(handler, recipeIndex);
+    }
+
+    public void drawGuiPlaceholder(RecipeWidget widget) {
         if (!this.showWidget) return;
+
+        final Point mouse = GuiDraw.getMousePosition();
+        if (widget.getRecipeHandlerRef().handler instanceof ShapedRecipeHandler && widget.contains(mouse.x, mouse.y)
+                && widget.getStackMouseOver(mouse.x, mouse.y) == null) {
+            this.hoveredRecipe = widget;
+        }
 
         NEIClientUtils.gl2DRenderContext(() -> {
 
@@ -598,12 +758,17 @@ public class DebugHandlerWidget extends Widget {
         });
     }
 
+    public void clearGuiReferences() {
+        this.hoveredRecipe = null;
+    }
+
     public void loadHandlerInfoPatch() {
 
         ClientHandler.loadSettingsFile("handlers.patch", lines -> {
             final List<String> linesList = lines.collect(Collectors.toCollection(ArrayList::new));
 
-            if (linesList.isEmpty() || !HEADER.equals(linesList.get(0))) {
+            // files saved before new columns were appended have a prefix of the current header
+            if (linesList.isEmpty() || linesList.get(0).isEmpty() || !HEADER.startsWith(linesList.get(0))) {
                 return;
             }
 
@@ -617,7 +782,7 @@ public class DebugHandlerWidget extends Widget {
                         key -> new HandlerInfoRecord(
                                 key,
                                 GuiRecipeTab.handlerMap.getOrDefault(key, GuiRecipeTab.DEFAULT_HANDLER_INFO)));
-                record.apply((line + ",null,null,null,null,null,null,null,null,null,null"));
+                record.apply((line + ",null,null,null,null,null,null,null,null,null,null,null,null"));
             }
 
         });

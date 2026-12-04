@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
@@ -16,18 +15,27 @@ import codechicken.lib.gui.GuiDraw;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemsTooltipLineHandler;
 import codechicken.nei.KeyManager;
-import codechicken.nei.LayoutManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
+import codechicken.nei.NEIClientUtils.Alignment;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.api.IOverlayHandler;
 import codechicken.nei.bookmark.BookmarkGrid;
 import codechicken.nei.bookmark.BookmarkPayload;
-import codechicken.nei.drawable.DrawableBuilder;
-import codechicken.nei.drawable.DrawableResource;
+import codechicken.nei.drawable.Drawable;
+import codechicken.nei.theme.ButtonSkin;
+import codechicken.nei.theme.UIRecipeTexture;
 import codechicken.nei.util.NEIMouseUtils;
 
 public class GuiOverlayButton extends GuiRecipeButton {
+
+    protected static Drawable notPresent = UIRecipeTexture.ITEM_MISSING;
+    protected static Drawable present = UIRecipeTexture.ITEM_PRESENT;
+    protected static Drawable notPresentSlot = UIRecipeTexture.ITEM_MISSING_SLOT;
+    protected static Drawable presentSlot = UIRecipeTexture.ITEM_PRESENT_SLOT;
+
+    private static final Alignment[] ICON_POSITIONS = { Alignment.TopLeft, Alignment.TopRight, Alignment.BottomLeft,
+            Alignment.BottomRight, Alignment.Center };
 
     public enum ItemOverlayFormat {
 
@@ -58,32 +66,27 @@ public class GuiOverlayButton extends GuiRecipeButton {
         }
 
         public void draw(ItemOverlayFormat format) {
-            LayoutManager.drawItemPresenceOverlay(
-                    this.slot.relx,
-                    this.slot.rely,
-                    this.isPresent,
-                    format == ItemOverlayFormat.BACKGROUND);
+            final boolean isBlend = GL11.glGetBoolean(GL11.GL_BLEND);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+
+            if (format == ItemOverlayFormat.BACKGROUND) {
+                final Drawable icon = isPresent ? presentSlot : notPresentSlot;
+                icon.draw(this.slot.relx, this.slot.rely, this.slot.width, this.slot.height);
+            } else {
+                final Drawable icon = isPresent ? present : notPresent;
+                final Alignment align = ICON_POSITIONS[NEIClientConfig.itemPresenceIconPosition()];
+                icon.draw(
+                        this.slot.relx + (this.slot.width - icon.getWidth()) * (align.x + 1) / 2,
+                        this.slot.rely + (this.slot.height - icon.getHeight()) * (align.y + 1) / 2);
+            }
+
+            if (!isBlend) GL11.glDisable(GL11.GL_BLEND);
         }
     }
 
-    protected static final DrawableResource ICON_FILL = new DrawableBuilder(
-            "nei:textures/nei_sprites.png",
-            28,
-            76,
-            9,
-            10).build();
-    protected static final DrawableResource ICON_FILL_ERROR = new DrawableBuilder(
-            "nei:textures/nei_sprites.png",
-            37,
-            76,
-            9,
-            10).build();
-    protected static final DrawableResource ICON_OVERLAY = new DrawableBuilder(
-            "nei:textures/nei_sprites.png",
-            46,
-            76,
-            9,
-            10).build();
+    protected static final Drawable ICON_FILL = UIRecipeTexture.ICON_OVERLAY_FILL;
+    protected static final Drawable ICON_OVERLAY = UIRecipeTexture.ICON_OVERLAY;
     protected static final int BUTTON_ID_SHIFT = 4;
 
     public final GuiContainer firstGui;
@@ -156,12 +159,20 @@ public class GuiOverlayButton extends GuiRecipeButton {
                 hotkeys.put(
                         NEIClientUtils.getKeyName(NEIClientUtils.SHIFT_HASH, NEIMouseUtils.MOUSE_BTN_LMB),
                         NEIClientUtils.translate("recipe.overlay.fillCraftingGrid"));
+                hotkeys.put(
+                        NEIClientUtils.getKeyName(
+                                NEIClientUtils.SHIFT_HASH + NEIClientUtils.CTRL_HASH,
+                                NEIMouseUtils.MOUSE_BTN_LMB),
+                        NEIClientUtils.translate("recipe.overlay.fillCraftingGridOnce"));
             }
 
         } else if (canFillCraftingGrid()) {
             hotkeys.put(
                     NEIMouseUtils.getKeyName(NEIMouseUtils.MOUSE_BTN_LMB),
                     NEIClientUtils.translate("recipe.overlay.fillCraftingGrid"));
+            hotkeys.put(
+                    NEIClientUtils.getKeyName(NEIClientUtils.CTRL_HASH, NEIMouseUtils.MOUSE_BTN_LMB),
+                    NEIClientUtils.translate("recipe.overlay.fillCraftingGridOnce"));
         }
 
         hotkeys.put(
@@ -188,22 +199,21 @@ public class GuiOverlayButton extends GuiRecipeButton {
     }
 
     @Override
-    protected void drawContent(Minecraft minecraft, int y, int x, boolean mouseOver) {
-        DrawableResource icon = ICON_OVERLAY;
+    protected Drawable getIcon(boolean mouseOver) {
+        return isFillMode() ? ICON_FILL : ICON_OVERLAY;
+    }
 
-        if (this.canFillCraftingGrid && (!requireShiftForOverlayRecipe() || NEIClientUtils.shiftKey())) {
-            icon = this.missedMaterialsTooltipLineHandler == null ? ICON_FILL : ICON_FILL_ERROR;
+    @Override
+    protected ButtonSkin getSkin() {
+        if (isFillMode() && this.missedMaterialsTooltipLineHandler != null) {
+            return UIRecipeTexture.BUTTON_OVERLAY_ERROR;
         }
 
-        final int iconX = this.xPosition + (this.width - icon.width - 1) / 2;
-        final int iconY = this.yPosition + (this.height - icon.height) / 2;
+        return super.getSkin();
+    }
 
-        GL11.glColor4f(1, 1, 1, this.enabled ? 1 : 0.5f);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        icon.draw(iconX, iconY);
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glColor4f(1, 1, 1, 1);
+    private boolean isFillMode() {
+        return this.canFillCraftingGrid && (!requireShiftForOverlayRecipe() || NEIClientUtils.shiftKey());
     }
 
     @Override
@@ -241,11 +251,8 @@ public class GuiOverlayButton extends GuiRecipeButton {
                     .map(state -> state.getSlot().item).collect(Collectors.toList());
 
             if (!items.isEmpty()) {
-                this.missedMaterialsTooltipLineHandler = new ItemsTooltipLineHandler(
-                        NEIClientUtils.translate("recipe.overlay.missing"),
-                        items,
-                        true,
-                        Integer.MAX_VALUE);
+                this.missedMaterialsTooltipLineHandler = ItemsTooltipLineHandler
+                        .of(NEIClientUtils.translate("recipe.overlay.missing"), items, Integer.MAX_VALUE, 0);
             } else {
                 this.missedMaterialsTooltipLineHandler = null;
             }
@@ -254,6 +261,11 @@ public class GuiOverlayButton extends GuiRecipeButton {
         }
 
         return this.itemPresenceCache;
+    }
+
+    @Override
+    public void onPermutationsChanged() {
+        this.itemPresenceCache.clear();
     }
 
     public void setRequireShiftForOverlayRecipe(boolean require) {
@@ -291,37 +303,22 @@ public class GuiOverlayButton extends GuiRecipeButton {
     }
 
     protected List<ItemOverlayState> presenceOverlay(List<PositionedStack> ingredients) {
-        final List<ItemOverlayState> states = new ArrayList<>();
-        final List<ItemStack> invStacks = this.firstGui.inventorySlots.inventorySlots.stream()
-                .filter(
-                        s -> s != null && s.getStack() != null
-                                && s.getStack().stackSize > 0
-                                && s.isItemValid(s.getStack())
-                                && s.canTakeStack(this.firstGui.mc.thePlayer))
-                .map(s -> s.getStack().copy()).collect(Collectors.toCollection(ArrayList::new));
-
-        for (PositionedStack stack : ingredients) {
-            boolean found = false;
-
-            for (ItemStack is : invStacks) {
-                if (is.stackSize > 0 && stack.contains(is)) {
-                    is.stackSize--;
-                    found = true;
-                    break;
-                }
-            }
-
-            states.add(new ItemOverlayState(stack, found));
-        }
-
-        return states;
+        return NEIClientUtils.presenceOverlay(
+                ingredients,
+                this.firstGui.inventorySlots.inventorySlots.stream()
+                        .filter(
+                                s -> s != null && s.getStack() != null
+                                        && s.getStack().stackSize > 0
+                                        && s.isItemValid(s.getStack())
+                                        && s.canTakeStack(this.firstGui.mc.thePlayer))
+                        .map(s -> s.getStack().copy()).collect(Collectors.toList()));
     }
 
     public void overlayRecipe(boolean shift) {
 
         if (!requireShiftForOverlayRecipe() || shift) {
             if (this.canFillCraftingGrid) {
-                this.handlerRef.fillCraftingGrid(this.firstGui, 0);
+                this.handlerRef.fillCraftingGrid(this.firstGui, NEIClientUtils.controlKey() ? 1 : 0);
             }
         } else if (hasOverlay() && useOverlayRenderer()) {
             this.handlerRef.useOverlayRenderer(this.firstGui);
@@ -330,14 +327,21 @@ public class GuiOverlayButton extends GuiRecipeButton {
     }
 
     @Override
-    public void lastKeyTyped(char keyChar, int keyID) {
+    public void lastKeyTyped(char keyChar, int keyID) {}
+
+    @Override
+    public boolean onHotkeyPressed() {
         if (KeyManager.isKeyDown("bookmark.add") && NEIClientUtils.shiftKey()) {
             saveRecipeInBookmark();
+            return true;
         }
 
         if (KeyManager.isKeyDown("bookmark.chat_link") && NEIClientUtils.controlKey() && NEIClientUtils.shiftKey()) {
             sendRecipeChatLink();
+            return true;
         }
+
+        return false;
     }
 
     public void saveRecipeInBookmark() {

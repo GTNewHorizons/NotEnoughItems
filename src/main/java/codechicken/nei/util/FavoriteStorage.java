@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -25,6 +28,9 @@ public class FavoriteStorage {
     protected final Map<Long, RecipeId> itemHashToRecipeId = new HashMap<>();
     protected final Map<RecipeId, Long> recipeIdToItemHash = new HashMap<>();
     protected final Map<Long, ItemStack> itemHashToItemStack = new HashMap<>();
+
+    /** The key of the last looked up stack. Its NBT copies the whole stack, which is looked up every frame. */
+    private static volatile LookupKey lastLookupKey = null;
 
     public void clear() {
         this.itemStackToRecipeId.clear();
@@ -95,7 +101,7 @@ public class FavoriteStorage {
         RecipeId recipeId = this.itemHashToRecipeId.get(getItemKey(stack));
 
         if (recipeId == null) {
-            recipeId = this.itemStackToRecipeId.get(StackInfo.itemStackToNBT(stack, false));
+            recipeId = this.itemStackToRecipeId.get(getLookupKey(stack));
         }
 
         if (recipeId == null) {
@@ -103,6 +109,28 @@ public class FavoriteStorage {
         }
 
         return recipeId;
+    }
+
+    private static NBTTagCompound getLookupKey(ItemStack stack) {
+        LookupKey key = lastLookupKey;
+
+        if (key == null || !key.stack.isItemEqual(stack) || !ItemStack.areItemStackTagsEqual(key.stack, stack)) {
+            key = new LookupKey(stack.copy(), StackInfo.itemStackToNBT(stack, false));
+            lastLookupKey = key;
+        }
+
+        return key.nbt;
+    }
+
+    private static class LookupKey {
+
+        private final ItemStack stack;
+        private final NBTTagCompound nbt;
+
+        private LookupKey(ItemStack stack, NBTTagCompound nbt) {
+            this.stack = stack;
+            this.nbt = nbt;
+        }
     }
 
     public ItemStack getItemStack(RecipeId recipeId) {
@@ -124,6 +152,11 @@ public class FavoriteStorage {
 
     public boolean contains(ItemStack stack) {
         return getRecipeId(stack) != null;
+    }
+
+    public List<RecipeId> findRecipeIds(Predicate<RecipeId> filter) {
+        return Stream.concat(this.recipeIdToItemStack.keySet().stream(), this.recipeIdToItemHash.keySet().stream())
+                .filter(filter).collect(Collectors.toList());
     }
 
     public List<Map.Entry<NBTTagCompound, RecipeId>> getAllFavorites() {

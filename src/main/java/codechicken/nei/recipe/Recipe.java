@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import net.minecraft.item.Item;
@@ -43,7 +46,13 @@ public class Recipe {
 
             if (!isShapedRecipe()) {
                 // sort to ignore ingredients position in shapeless recipes
-                this.ingredients.sort(Comparator.comparing(StackInfo::getItemStackGUID));
+                final Map<ItemStack, String> guids = new IdentityHashMap<>();
+
+                for (ItemStack ingredient : this.ingredients) {
+                    guids.put(ingredient, StackInfo.getItemStackGUID(ingredient));
+                }
+
+                this.ingredients.sort(Comparator.comparing(guids::get));
             }
         }
 
@@ -52,21 +61,16 @@ public class Recipe {
         }
 
         public static RecipeId of(IRecipeHandler handler, int recipeIndex) {
-            final List<PositionedStack> ingredients = handler.getIngredientStacks(recipeIndex);
+            return of(handler, recipeIndex, handler.getIngredientStacks(recipeIndex));
+        }
+
+        public static RecipeId of(IRecipeHandler handler, int recipeIndex, List<PositionedStack> ingredients) {
             final String handlerName = GuiRecipeTab.getHandlerInfo(handler).getHandlerName();
-            PositionedStack pStackResult = handler.getResultStack(recipeIndex);
+            final PositionedStack result = getMainResult(
+                    handler.getResultStacks(recipeIndex),
+                    pStack -> pStack.items[0]);
 
-            if (pStackResult == null) {
-                for (PositionedStack otherStack : handler.getOtherStacks(recipeIndex)) {
-                    if (!FluidContainerRegistry.isContainer(otherStack.items[0])
-                            || StackInfo.getFluid(otherStack.items[0]) != null) {
-                        pStackResult = otherStack;
-                        break;
-                    }
-                }
-            }
-
-            return new RecipeId(extractItem(pStackResult), handlerName, extractIngredients(ingredients));
+            return new RecipeId(extractItem(result), handlerName, extractIngredients(ingredients));
         }
 
         public static RecipeId of(JsonObject json) {
@@ -288,13 +292,18 @@ public class Recipe {
 
         protected int relx;
         protected int rely;
+        protected int width;
+        protected int height;
 
-        public RecipeIngredient(int relx, int rely, List<ItemStack> items, int chance, int activeIndex) {
+        public RecipeIngredient(int relx, int rely, int width, int height, List<ItemStack> items, int chance,
+                int activeIndex) {
             this.items = items.stream().map(ItemStack::copy).toArray(size -> new ItemStack[size]);
             this.amount = StackInfo.getAmount(this.items[activeIndex]);
             this.activeIndex = activeIndex;
             this.relx = relx;
             this.rely = rely;
+            this.width = width;
+            this.height = height;
             this.chance = chance;
         }
 
@@ -314,11 +323,19 @@ public class Recipe {
                 }
             }
 
-            return of(positionedStack.relx, positionedStack.rely, stacks, positionedStack.getChance(), activeIndex);
+            return of(
+                    positionedStack.relx,
+                    positionedStack.rely,
+                    positionedStack.width,
+                    positionedStack.height,
+                    stacks,
+                    positionedStack.getChance(),
+                    activeIndex);
         }
 
-        public static RecipeIngredient of(int relx, int rely, List<ItemStack> stacks, int chance, int activeIndex) {
-            return new RecipeIngredient(relx, rely, stacks, chance, activeIndex);
+        public static RecipeIngredient of(int relx, int rely, int width, int height, List<ItemStack> stacks, int chance,
+                int activeIndex) {
+            return new RecipeIngredient(relx, rely, width, height, stacks, chance, activeIndex);
         }
 
         public int getAmount() {
@@ -335,34 +352,25 @@ public class Recipe {
 
         public void setActiveIndex(int activeIndex) {
             this.activeIndex = Math.max(0, Math.min(activeIndex, this.items.length - 1));
+            this.amount = StackInfo.getAmount(this.items[this.activeIndex]);
         }
 
         public boolean contains(ItemStack stackA) {
-            return getPermutations().stream()
-                    .anyMatch(stackB -> NEIClientUtils.areStacksSameTypeWithNBT(stackB, stackA));
+            final ItemStack stack = StackInfo.withAmount(stackA, 0);
+            return getPermutations().stream().anyMatch(
+                    stackB -> NEIClientUtils.areStacksSameTypeWithNBT(StackInfo.withAmount(stackB, 0), stack));
         }
 
         public List<ItemStack> getPermutations() {
             return Arrays.asList(this.items);
         }
 
-        public RecipeIngredient setAmount(int amount) {
-
-            for (int index = 0; index < this.items.length; index++) {
-                this.items[index] = StackInfo.withAmount(this.items[index], amount);
-            }
-
-            return this;
-        }
-
-        public void setChance(int chance) {
-            this.chance = chance;
-        }
-
         public RecipeIngredient copy() {
             return new RecipeIngredient(
                     this.relx,
                     this.rely,
+                    this.width,
+                    this.height,
                     getPermutations().stream().map(ItemStack::copy).collect(Collectors.toList()),
                     this.chance,
                     this.activeIndex);
@@ -389,12 +397,8 @@ public class Recipe {
             ingredients.add(RecipeIngredient.of(positionedStack));
         }
 
-        if (handler.getResultStack(recipeIndex) != null) {
-            results.add(RecipeIngredient.of(handler.getResultStack(recipeIndex)));
-        } else {
-            for (PositionedStack positionedStack : handler.getOtherStacks(recipeIndex)) {
-                results.add(RecipeIngredient.of(positionedStack));
-            }
+        for (PositionedStack positionedStack : handler.getResultStacks(recipeIndex)) {
+            results.add(RecipeIngredient.of(positionedStack));
         }
 
         return new Recipe(handlerName, ingredients, results);
@@ -447,7 +451,7 @@ public class Recipe {
         }
 
         if (item instanceof ItemStack stack) {
-            return RecipeIngredient.of(0, 0, Arrays.asList(stack), PositionedStack.CHANCE_FULL, 0);
+            return RecipeIngredient.of(0, 0, 16, 16, Arrays.asList(stack), PositionedStack.CHANCE_FULL, 0);
         }
 
         if (item instanceof RecipeIngredient ingr) {
@@ -479,29 +483,32 @@ public class Recipe {
             return null;
         }
 
-        if (stack == null && this.results.length > 1) {
-            for (RecipeIngredient ingr : this.results) {
-                if (!FluidContainerRegistry.isContainer(ingr.getItemStack())
-                        || StackInfo.getFluid(ingr.getItemStack()) != null) {
-                    stack = ingr.getItemStack();
-                    break;
-                }
-            }
-        }
-
         if (stack == null) {
-            stack = this.results[0].getItemStack();
+            stack = getMainResult(getResults(), RecipeIngredient::getItemStack).getItemStack();
         }
 
-        int stackSize = 0;
+        long stackSize = 0;
 
         for (RecipeIngredient result : this.results) {
             if (result.contains(stack)) {
-                stackSize += result.getAmount();
+                stackSize += StackInfo.getAmountLong(result.getItemStack());
             }
         }
 
         return StackInfo.withAmount(stack, stackSize);
+    }
+
+    public static <T> T getMainResult(List<T> results, Function<T, ItemStack> stackOf) {
+
+        for (T result : results) {
+            final ItemStack stack = stackOf.apply(result);
+
+            if (!FluidContainerRegistry.isContainer(stack) || StackInfo.getFluid(stack) != null) {
+                return result;
+            }
+        }
+
+        return results.isEmpty() ? null : results.get(0);
     }
 
     public RecipeId getRecipeId() {

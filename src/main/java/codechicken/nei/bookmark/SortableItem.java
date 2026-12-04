@@ -1,5 +1,7 @@
 package codechicken.nei.bookmark;
 
+import static codechicken.nei.bookmark.BookmarkGrid.DEFAULT_GROUP_ID;
+
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,8 +37,8 @@ public class SortableItem {
                 && (group.viewMode == BookmarkViewMode.TODO_LIST || group.crafting != null);
         this.crossGroup = !group.collapsed && group.viewMode == BookmarkViewMode.TODO_LIST
                 && bookmarkItem.type != BookmarkItemType.INGREDIENT;
-        this.isCollapsedRecipe = group.crafting != null && group.crafting.itemToRecipe.values().stream()
-                .anyMatch(recipeId -> this.bookmarkItem.equalsRecipe(recipeId, this.bookmarkItem.groupId));
+        this.isCollapsedRecipe = group.crafting != null && this.bookmarkItem.recipeId != null
+                && group.crafting.recipeToItems.containsKey(this.bookmarkItem.recipeId);
 
         this.update();
     }
@@ -139,13 +141,11 @@ public class SortableItem {
                         return;
                     }
 
-                    if (overGroupId != BookmarkGrid.DEFAULT_GROUP_ID
-                            && beforeGroupId != BookmarkGrid.DEFAULT_GROUP_ID) {
-                        beforeGroupId = BookmarkGrid.DEFAULT_GROUP_ID;
+                    if (overGroupId != DEFAULT_GROUP_ID && beforeGroupId != DEFAULT_GROUP_ID) {
+                        beforeGroupId = DEFAULT_GROUP_ID;
                     }
 
-                    if (overGroupId == BookmarkGrid.DEFAULT_GROUP_ID && beforeGroupId != BookmarkGrid.DEFAULT_GROUP_ID
-                            && afterGroupId != BookmarkGrid.DEFAULT_GROUP_ID) {
+                    if (overGroupId == DEFAULT_GROUP_ID && afterGroupId != DEFAULT_GROUP_ID) {
                         return;
                     }
 
@@ -160,12 +160,11 @@ public class SortableItem {
                         return;
                     }
 
-                    if (overGroupId != BookmarkGrid.DEFAULT_GROUP_ID && afterGroupId != BookmarkGrid.DEFAULT_GROUP_ID) {
-                        afterGroupId = BookmarkGrid.DEFAULT_GROUP_ID;
+                    if (overGroupId != DEFAULT_GROUP_ID && afterGroupId != DEFAULT_GROUP_ID) {
+                        afterGroupId = DEFAULT_GROUP_ID;
                     }
 
-                    if (overGroupId == BookmarkGrid.DEFAULT_GROUP_ID && beforeGroupId != BookmarkGrid.DEFAULT_GROUP_ID
-                            && afterGroupId != BookmarkGrid.DEFAULT_GROUP_ID) {
+                    if (overGroupId == DEFAULT_GROUP_ID && beforeGroupId != DEFAULT_GROUP_ID) {
                         return;
                     }
 

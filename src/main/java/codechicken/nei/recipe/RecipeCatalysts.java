@@ -2,14 +2,10 @@ package codechicken.nei.recipe;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.nio.channels.Channels;
-import java.nio.channels.FileChannel;
-import java.nio.channels.ReadableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import org.apache.commons.csv.CSVFormat;
@@ -40,6 +37,11 @@ public class RecipeCatalysts {
     public static final Map<String, List<ItemStack>> catalystsRemoverFromIMC = new HashMap<>();
     private static final Map<String, List<PositionedStack>> recipeCatalystMap = new HashMap<>();
     private static final List<String> forceClassNameList = new ArrayList<>();
+    private static int version = 0;
+
+    public static int getVersion() {
+        return version;
+    }
 
     public static void addRecipeCatalyst(String handlerID, CatalystInfo catalystInfo) {
         if (handlerID == null || handlerID.isEmpty() || catalystInfo.getStack() == null) return;
@@ -72,7 +74,8 @@ public class RecipeCatalysts {
     public static void putRecipeCatalysts(String handlerID, CatalystInfoList catalystInfoList) {
         if (handlerID == null || handlerID.isEmpty()) return;
         catalystsAdderFromAPI.put(handlerID, catalystInfoList);
-        recipeCatalystMap.put(handlerID, convertToPositionedStackList(catalystInfoList));
+        recipeCatalystMap.put(handlerID, convertToPositionedStackList(handlerID, catalystInfoList));
+        version++;
     }
 
     public static List<PositionedStack> getRecipeCatalysts(IRecipeHandler handler) {
@@ -97,43 +100,30 @@ public class RecipeCatalysts {
     }
 
     public static void loadCatalystInfo() {
-        final boolean fromJar = NEIClientConfig.loadCatalystsFromJar();
-        final URL handlerUrl = RecipeCatalysts.class.getResource("/assets/nei/csv/catalysts.csv");
+        final File catalystFile = NEIClientConfig.catalystFile;
+        final boolean fromJar = !catalystFile.exists();
         final Map<String, CatalystInfoList> calculatedCatalysts = new HashMap<>();
         NEIClientConfig.logger.info("Loading catalyst info from " + (fromJar ? "JAR" : "Config"));
 
         resolveAdderQueue(calculatedCatalysts);
 
-        URL url;
-        if (fromJar) {
-            url = handlerUrl;
-            if (url == null) {
-                NEIClientConfig.logger.warn("Invalid URL for catalysts csv.");
-                return;
-            }
-        } else {
-            File catalystFile = NEIClientConfig.catalystFile;
-            if (!catalystFile.exists()) {
-                NEIClientConfig.logger.info("Config file doesn't exist, creating");
-                try (FileOutputStream fileOutputStream = new FileOutputStream(catalystFile.getAbsoluteFile())) {
-                    assert handlerUrl != null;
-                    ReadableByteChannel readableByteChannel = Channels.newChannel(handlerUrl.openStream());
-                    FileChannel fileChannel = fileOutputStream.getChannel();
-                    fileChannel.transferFrom(readableByteChannel, 0, Long.MAX_VALUE);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                    return;
-                }
-            }
-            try {
-                url = NEIClientConfig.catalystFile.toURI().toURL();
-            } catch (MalformedURLException e) {
-                NEIClientConfig.logger.warn("Invalid URL for catalysts csv (via config).");
-                e.printStackTrace();
-                return;
-            }
+        final URL url;
+        try {
+            url = fromJar ? RecipeCatalysts.class.getResource("/assets/nei/csv/catalysts.csv")
+                    : catalystFile.toURI().toURL();
+        } catch (MalformedURLException e) {
+            NEIClientConfig.logger.warn("Invalid URL for catalysts csv (via config).");
+            e.printStackTrace();
+            return;
         }
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(url.openStream()))) {
+
+        if (url == null) {
+            NEIClientConfig.logger.warn("Invalid URL for catalysts csv.");
+            return;
+        }
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(url.openStream(), StandardCharsets.UTF_8))) {
             CSVParser csvParser = CSVFormat.EXCEL.builder().setHeader().setSkipHeaderRecord(true).build().parse(reader);
             for (CSVRecord record : csvParser) {
                 final String handler = record.get("handler");
@@ -141,10 +131,6 @@ public class RecipeCatalysts {
                 final boolean requiresMod = Boolean.parseBoolean(record.get("modRequired"));
                 final String excludedModId = record.get("excludedModId");
                 final int priority = intOrDefault(record.get("priority"), 0);
-                // todo
-                final String minVersion = record.get("minVersion");
-                final String maxVersion = record.get("maxVersion");
-                //
                 final boolean forceClassName = Boolean.parseBoolean(record.get("forceClassName"));
 
                 if (requiresMod && !Loader.isModLoaded(modId)) continue;
@@ -194,9 +180,10 @@ public class RecipeCatalysts {
 
         recipeCatalystMap.clear();
         for (Map.Entry<String, CatalystInfoList> entry : calculatedCatalysts.entrySet()) {
-            recipeCatalystMap.put(entry.getKey(), convertToPositionedStackList(entry.getValue()));
+            recipeCatalystMap.put(entry.getKey(), convertToPositionedStackList(entry.getKey(), entry.getValue()));
         }
 
+        version++;
     }
 
     private static void resolveAdderQueue(Map<String, CatalystInfoList> recipeCatalystMap) {
@@ -282,10 +269,21 @@ public class RecipeCatalysts {
         }
     }
 
-    private static List<PositionedStack> convertToPositionedStackList(CatalystInfoList catalystInfoList) {
+    private static List<PositionedStack> convertToPositionedStackList(String handlerID,
+            CatalystInfoList catalystInfoList) {
         catalystInfoList.sort();
-        return catalystInfoList.stream().filter(catalyst -> catalyst.getStack() != null)
-                .map(catalyst -> new PositionedStack(catalyst.getStack(), 0, 0, false)).collect(Collectors.toList());
+        return catalystInfoList.stream().map(CatalystInfo::getStack).filter(stack -> isValidCatalyst(handlerID, stack))
+                .map(stack -> new PositionedStack(stack, 0, 0, false)).collect(Collectors.toList());
+    }
+
+    private static boolean isValidCatalyst(String handlerID, ItemStack stack) {
+        if (stack == null) return false;
+        if (!stack.getUnlocalizedName().isEmpty()) return true;
+
+        NEIClientConfig.logger.warn(
+                "Attempted to register invalid itemstack " + Item.itemRegistry.getNameForObject(
+                        stack.getItem()) + ":" + stack.getItemDamage() + " as catalyst for handler " + handlerID);
+        return false;
     }
 
     @Deprecated

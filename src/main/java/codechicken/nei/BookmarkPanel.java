@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.io.IOUtils;
 
@@ -157,7 +159,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
     @Override
     public BookmarksGridSlot getSlotMouseOver(int mousex, int mousey) {
-        return this.grid.getSlotMouseOver(mousex, mousey);
+        return isVisible() ? this.grid.getSlotMouseOver(mousex, mousey) : null;
     }
 
     @Override
@@ -192,9 +194,10 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 builder = BookmarkItem.builder(groupId, itemStack, recipe, BookmarkItemType.RESULT).multiplier(1);
             } else if (recipeId != null) {
                 builder = BookmarkItem.builder(groupId, itemStack).recipeId(recipeId)
-                        .factor(StackInfo.getAmount(itemStack)).multiplier(1);
+                        .factor(StackInfo.getAmountLong(itemStack)).multiplier(1);
             } else {
-                builder = BookmarkItem.builder(groupId, itemStack).factor(1).multiplier(StackInfo.getAmount(itemStack));
+                builder = BookmarkItem.builder(groupId, itemStack).factor(1)
+                        .multiplier(StackInfo.getAmountLong(itemStack));
             }
 
             if (existsRecipe) {
@@ -261,7 +264,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                         builder = BookmarkItem.builder(groupId, stack, recipe, BookmarkItemType.RESULT);
                     } else {
                         builder = BookmarkItem.builder(groupId, stack).recipeId(recipeId)
-                                .factor(StackInfo.getAmount(stack));
+                                .factor(StackInfo.getAmountLong(stack));
                     }
 
                     this.grid.addItem(builder.multiplier(1).type(BookmarkItemType.ITEM).build(), true);
@@ -553,7 +556,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
     }
 
     protected ItemStack getDraggedStackWithQuantity(ItemStack itemStack) {
-        return ItemQuantityField.prepareStackWithQuantity(itemStack, StackInfo.getAmount(itemStack));
+        return ItemQuantityField.prepareStackWithQuantity(itemStack, StackInfo.getAmountLong(itemStack));
     }
 
     @Override
@@ -572,9 +575,10 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
             return;
         } else if (this.sortableGroup != null) {
-            final int overRowIndex = grid.getRowIndex(mousey);
+            final int overRowIndex = Math.min(grid.getRowIndex(mousey), grid.getRows() - 1);
 
-            if (overRowIndex >= 0 && this.sortableGroup.groupId != this.grid.getRowGroupId(overRowIndex)) {
+            if (overRowIndex >= 0 && !isOverNamespaceControls(mousex, mousey)
+                    && !this.sortableGroup.matches(this.grid, this.grid.getRowGroupId(overRowIndex))) {
                 this.grid.moveGroup(this.sortableGroup, overRowIndex);
             }
 
@@ -903,19 +907,21 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
     }
 
     private List<String> recipeChainTooltip(int groupId, List<String> currenttip) {
-        boolean crafting = this.grid.getGroup(groupId).crafting != null;
+        boolean crafting = this.grid.isCraftingMode(groupId);
 
         if (this.recipeChainTooltipLineHandler == null || this.recipeChainTooltipLineHandler.groupId != groupId
                 || this.recipeChainTooltipLineHandler.crafting != crafting) {
-            this.recipeChainTooltipLineHandler = new RecipeChainTooltipLineHandler(
-                    groupId,
-                    crafting,
-                    this.grid.createRecipeChainMath(groupId));
+            final RecipeChainMath recipeChainMath = this.grid.createRecipeChainMath(groupId);
+
+            if (recipeChainMath != null) {
+                this.recipeChainTooltipLineHandler = new RecipeChainTooltipLineHandler(
+                        groupId,
+                        crafting,
+                        recipeChainMath);
+            }
         }
 
-        if (this.recipeChainTooltipLineHandler != null) {
-            currenttip.add(GuiDraw.TOOLTIP_HANDLER + GuiDraw.getTipLineId(this.recipeChainTooltipLineHandler));
-        }
+        currenttip.add(GuiDraw.TOOLTIP_HANDLER + GuiDraw.getTipLineId(this.recipeChainTooltipLineHandler));
 
         return currenttip;
     }
@@ -1020,14 +1026,18 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
         this.mouseDownSlot = -1;
     }
 
-    @Override
-    public boolean onMouseWheel(int shift, int mousex, int mousey) {
-
-        if ((!inEditingState() || this.sortableGroup != null) && new Rectangle4i(
+    private boolean isOverNamespaceControls(int mousex, int mousey) {
+        return new Rectangle4i(
                 namespacePrev.x,
                 namespacePrev.y,
                 namespaceNext.x + namespaceNext.w - namespacePrev.x,
-                namespacePrev.h).contains(mousex, mousey)) {
+                namespacePrev.h).contains(mousex, mousey);
+    }
+
+    @Override
+    public boolean onMouseWheel(int shift, int mousex, int mousey) {
+
+        if ((!inEditingState() || this.sortableGroup != null) && isOverNamespaceControls(mousex, mousey)) {
 
             if (shift > 0) {
                 this.storage.prevNamespace();
@@ -1046,15 +1056,9 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
             final BookmarksGridSlot slot = this.grid.getSlotMouseOver(mousex, mousey);
 
             if (slot != null) {
-                int multiplier = 1;
-
-                if (NEIClientUtils.altKey()) {
-                    multiplier = NEIClientConfig.showItemQuantityWidget() ? NEIClientConfig.getItemQuantity() : 0;
-                    if (multiplier == 0) {
-                        multiplier = StackInfo.itemStackToNBT(slot.getItemStack()).hasKey("gtFluidName") ? 144
-                                : slot.getItemStack().getMaxStackSize();
-                    }
-                }
+                final long multiplier = NEIClientUtils.altKey()
+                        ? NEIClientUtils.getScrollMultiplier(slot.getItemStack())
+                        : 1;
 
                 this.grid.shiftItemAmount(slot.itemIndex, multiplier * shift);
                 return true;
@@ -1072,6 +1076,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                     }
 
                     this.grid.shiftGroupAmount(groupId, multiplier * shift);
+                    clearTooltips();
                     return true;
                 }
             }
@@ -1096,20 +1101,23 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 }
 
                 activeStack = items.get((items.size() - shift + stackIndex) % items.size());
-
                 this.acceptsFollowingTooltipLineHandler.setActiveStack(activeStack);
-                this.grid.getBookmarkItem(Math.abs(itemIndex)).itemStack = activeStack;
-                this.grid.onItemsChanged();
+
+                final int targetItemIndex = Math.abs(itemIndex);
+                final BookmarkItem oldItem = this.grid.getBookmarkItem(targetItemIndex);
+                final BookmarkItem newItem = oldItem.copyWithPerm(activeStack);
+
+                this.grid.replaceBookmarkItem(targetItemIndex, newItem);
             }
 
             return true;
         }
 
         if (super.onMouseWheel(shift, mousex, mousey)) {
-            final int overRowIndex = grid.getRowIndex(mousey);
+            final int overRowIndex = Math.min(grid.getRowIndex(mousey), grid.getRows() - 1);
 
             if (this.sortableGroup != null && overRowIndex >= 0
-                    && this.sortableGroup.groupId != this.grid.getRowGroupId(overRowIndex)) {
+                    && !this.sortableGroup.matches(this.grid, this.grid.getRowGroupId(overRowIndex))) {
                 this.grid.moveGroup(this.sortableGroup, overRowIndex);
             }
 
@@ -1126,6 +1134,11 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
     public boolean pullBookmarkItems(int groupId, boolean shift) {
         return pullBookmarkItems(this.grid.createRecipeChainMath(groupId), shift);
+    }
+
+    private static long fluidPerContainer(ItemStack stack) {
+        final FluidStack fluid = StackInfo.isFluidContainer(stack) ? StackInfo.getFluid(stack) : null;
+        return fluid != null ? fluid.amount : 0;
     }
 
     public boolean pullBookmarkItems(RecipeChainMath math, boolean shift) {
@@ -1175,7 +1188,11 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 math.initialItems.add(BookmarkItem.of(-1, stack));
             }
 
-            for (ItemStack stack : containerStorage.values()) {
+            // The chain takes storage items in this order, so partly filled fluid containers are used up first
+            final List<ItemStack> storageStacks = containerStorage.values();
+            storageStacks.sort(Comparator.comparingLong(BookmarkPanel::fluidPerContainer));
+
+            for (ItemStack stack : storageStacks) {
                 math.initialItems.add(BookmarkItem.of(-2, stack));
             }
 
@@ -1222,6 +1239,8 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
                 if (helmStackIndex != -1) {
                     FastTransferManager.clickSlot(guiContainer, helmStackIndex, 0, 0);
                 }
+
+                clearTooltips();
             }
         }
 

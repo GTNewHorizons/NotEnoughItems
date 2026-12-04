@@ -1,6 +1,7 @@
 package codechicken.nei.recipe;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -20,9 +21,12 @@ import codechicken.lib.inventory.InventoryUtils;
 import codechicken.nei.FastTransferManager;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.PositionedStack;
+import codechicken.nei.ServerSync;
 import codechicken.nei.api.IOverlayHandler;
 
 public class DefaultOverlayHandler implements IOverlayHandler {
+
+    private static final long SYNC_TIMEOUT_MILLIS = 5000;
 
     public static class DistributedIngred {
 
@@ -36,6 +40,7 @@ public class DefaultOverlayHandler implements IOverlayHandler {
         public int numSlots;
         public int recipeAmount;
         public boolean isContainerItem = false;
+        public long damagePerContainerCraft;
     }
 
     public static class IngredientDistribution {
@@ -112,7 +117,8 @@ public class DefaultOverlayHandler implements IOverlayHandler {
         }
 
         boolean craft = false;
-        while (multiplier > 0) {
+        while (multiplier > 0 && firstGui.mc.currentScreen == firstGui
+                && presenceOverlay(firstGui, handler, recipeIndex).stream().allMatch(s -> s.isPresent())) {
             final int transfer = transferRecipe(firstGui, handler, recipeIndex, multiplier);
 
             if (transfer <= 0) {
@@ -121,10 +127,13 @@ public class DefaultOverlayHandler implements IOverlayHandler {
 
             multiplier -= transfer;
 
+            if (!craftingSlot.getHasStack() && !awaitServer(firstGui)) {
+                break;
+            }
+
             if (craftingSlot.getHasStack() && craftingSlot.canTakeStack(firstGui.mc.thePlayer)) {
                 FastTransferManager.clickSlot(firstGui, craftingSlot.slotNumber, 0, 1);
 
-                // Output still present means it wasn't taken (e.g. inventory full); stop.
                 if (craftingSlot.getHasStack()) {
                     break;
                 }
@@ -139,9 +148,30 @@ public class DefaultOverlayHandler implements IOverlayHandler {
         return craft;
     }
 
+    private boolean awaitServer(GuiContainer gui) {
+        final long deadline = System.currentTimeMillis() + SYNC_TIMEOUT_MILLIS;
+        ServerSync.request();
+
+        while (ServerSync.pending()) {
+            if (gui.mc.currentScreen != gui || System.currentTimeMillis() > deadline) {
+                return false;
+            }
+
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected boolean clearIngredients(GuiContainer gui, IRecipeHandler handler) {
 
         for (Slot slot : getCraftMatrixSlots(gui, handler)) {
+            if (gui.mc.currentScreen != gui) return false;
+
             if (slot.canTakeStack(gui.mc.thePlayer)) {
                 FastTransferManager.clickSlot(gui, slot.slotNumber, 0, 1);
                 if (slot.getHasStack()) return false;
@@ -206,7 +236,9 @@ public class DefaultOverlayHandler implements IOverlayHandler {
     protected void moveIngredients(GuiContainer gui, List<IngredientDistribution> assignedIngredients, int multiplier) {
         final Slot craftingSlot = getCraftingResultSlot(gui);
 
-        for (Slot slot : gui.inventorySlots.inventorySlots) {
+        for (Slot slot : getSourceSlots(gui)) {
+            if (gui.mc.currentScreen != gui) return;
+
             if (slot == craftingSlot || !slot.getHasStack()
                     || !canMoveFrom(slot, gui)
                     || !slot.canTakeStack(gui.mc.thePlayer))
@@ -240,6 +272,10 @@ public class DefaultOverlayHandler implements IOverlayHandler {
                                 FastTransferManager.clickSlot(gui, slot.slotNumber);
                             }
 
+                            // A right click with an empty or foreign cursor would take half of the dest stack
+                            final ItemStack held = gui.mc.thePlayer.inventory.getItemStack();
+                            if (held == null || !canStack(distrib.permutation, held)) break;
+
                             FastTransferManager.clickSlot(gui, dest.slotNumber, 1);
                             stackSize--;
                         }
@@ -265,6 +301,11 @@ public class DefaultOverlayHandler implements IOverlayHandler {
 
             final int maxStackSize = istack.stack.getMaxStackSize();
             if (maxStackSize == 1 && istack.isContainerItem) {
+
+                if (istack.damagePerContainerCraft > 0) {
+                    quantity = (int) Math.min(quantity, istack.damagePerContainerCraft);
+                }
+
                 // If non-stackable, fill up as much as possible of the other ingredients
                 continue;
             }
@@ -365,7 +406,7 @@ public class DefaultOverlayHandler implements IOverlayHandler {
     }
 
     protected void findInventoryQuantities(GuiContainer gui, List<DistributedIngred> ingredStacks) {
-        for (Slot slot : gui.inventorySlots.inventorySlots) /* work out how much we have to go round */ {
+        for (Slot slot : getSourceSlots(gui)) /* work out how much we have to go round */ {
             if (slot.getHasStack() && canMoveFrom(slot, gui)) {
                 final ItemStack pstack = slot.getStack();
                 final DistributedIngred istack = findIngred(ingredStacks, pstack);
@@ -378,7 +419,14 @@ public class DefaultOverlayHandler implements IOverlayHandler {
                         final NBTTagCompound tagCompound = pstack.getTagCompound();
 
                         if (tagCompound != null && tagCompound.hasKey("GT.ToolStats")) {
+                            final NBTTagCompound toolStats = tagCompound.getCompoundTag("GT.ToolStats");
+                            final long damagePerContainerCraft = getGTToolDamagePerContainerCraft(pstack);
+                            final long maxDamage = toolStats.getLong("MaxDamage");
+                            final long damage = toolStats.getLong("Damage");
+
                             istack.isContainerItem = true;
+                            istack.damagePerContainerCraft = (maxDamage - damage + damagePerContainerCraft - 1)
+                                    / damagePerContainerCraft;
                         } else {
                             final boolean isPausedItemDamageSound = StackInfo.isPausedItemDamageSound();
                             StackInfo.pauseItemDamageSound(true);
@@ -394,6 +442,38 @@ public class DefaultOverlayHandler implements IOverlayHandler {
                 }
             }
         }
+    }
+
+    protected List<Slot> getSourceSlots(GuiContainer gui) {
+        final List<Slot> slots = new ArrayList<>(gui.inventorySlots.inventorySlots);
+        slots.sort(Comparator.comparingLong(slot -> getRemainingDurability(slot.getStack())));
+        return slots;
+    }
+
+    private static long getRemainingDurability(ItemStack stack) {
+        if (stack == null || stack.getMaxStackSize() != 1) return Long.MAX_VALUE;
+
+        final NBTTagCompound tagCompound = stack.getTagCompound();
+
+        if (tagCompound != null && tagCompound.hasKey("GT.ToolStats")) {
+            final NBTTagCompound toolStats = tagCompound.getCompoundTag("GT.ToolStats");
+            return toolStats.getLong("MaxDamage") - toolStats.getLong("Damage");
+        }
+
+        return stack.isItemStackDamageable() ? stack.getMaxDamage() - stack.getItemDamage() : Long.MAX_VALUE;
+    }
+
+    private int getGTToolDamagePerContainerCraft(ItemStack aStack) {
+
+        try {
+            final Object toolStats = aStack.getItem().getClass().getMethod("getToolStats", ItemStack.class)
+                    .invoke(aStack.getItem(), aStack);
+            return (int) toolStats.getClass().getMethod("getToolDamagePerContainerCraft").invoke(toolStats);
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+
+        return 0;
     }
 
     protected List<DistributedIngred> getPermutationIngredients(List<PositionedStack> ingredients) {

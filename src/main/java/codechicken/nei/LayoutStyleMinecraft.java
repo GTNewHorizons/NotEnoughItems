@@ -8,12 +8,12 @@ import org.lwjgl.opengl.GL11;
 
 import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.api.LayoutStyle;
-import codechicken.nei.drawable.DrawableBuilder;
 
 public class LayoutStyleMinecraft extends LayoutStyle {
 
-    protected static final int BUTTON_SIZE = 20;
-    protected static final int MARGIN = 2;
+    public static final int BUTTON_SIZE = 20;
+    public static final int MARGIN = 2;
+    public static final int SUBSET_BAR_HEIGHT = 16;
 
     public int buttonCount;
     public int leftSize;
@@ -38,10 +38,6 @@ public class LayoutStyleMinecraft extends LayoutStyle {
         LayoutManager.timeButtons[2].icon = new Image(144, 24, 12, 12);
         LayoutManager.timeButtons[3].icon = new Image(156, 24, 12, 12);
         LayoutManager.heal.icon = new Image(168, 24, 12, 12);
-        LayoutManager.itemPresenceOverlays[0] = new DrawableBuilder("nei:textures/nei_tabbed_sprites.png", 0, 40, 8, 8)
-                .build();
-        LayoutManager.itemPresenceOverlays[1] = new DrawableBuilder("nei:textures/nei_tabbed_sprites.png", 8, 40, 8, 8)
-                .build();
     }
 
     @Override
@@ -152,7 +148,7 @@ public class LayoutStyleMinecraft extends LayoutStyle {
             LayoutManager.searchField.x += BUTTON_SIZE;
             LayoutManager.searchField.w -= BUTTON_SIZE;
         } else {
-            LayoutManager.dropDown.h = 16;
+            LayoutManager.dropDown.h = SUBSET_BAR_HEIGHT;
             LayoutManager.dropDown.w = 150;
             LayoutManager.dropDown.y = MARGIN;
             LayoutManager.dropDown.x = (gui.width - LayoutManager.dropDown.w) / 2;

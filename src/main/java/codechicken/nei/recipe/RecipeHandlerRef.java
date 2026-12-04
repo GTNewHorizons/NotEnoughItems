@@ -1,5 +1,6 @@
 package codechicken.nei.recipe;
 
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,12 +37,12 @@ public class RecipeHandlerRef {
                         .getCraftingHandlers("recipeId", recipeId.getResult(), recipeId);
 
                 for (ICraftingHandler handler : handlers) {
-                    int refIndex = SearchRecipeHandler.findFirst(
+                    int recipeIndex = SearchRecipeHandler.findFirst(
                             handler,
-                            recipeIndex -> recipeId.equalsIngredients(handler.getIngredientStacks(recipeIndex)));
+                            index -> recipeId.equalsIngredients(handler.getIngredientStacks(index)));
 
-                    if (refIndex >= 0) {
-                        return new RecipeHandlerRef(handler, refIndex);
+                    if (recipeIndex >= 0) {
+                        return new RecipeHandlerRef(handler, recipeIndex);
                     }
                 }
 
@@ -59,15 +60,11 @@ public class RecipeHandlerRef {
 
     private GuiContainer prepareGui(GuiContainer firstGui) {
 
-        if (firstGui instanceof GuiRecipe gui) {
+        if (firstGui instanceof GuiRecipe<?>gui) {
             firstGui = gui.firstGui;
         }
 
         return firstGui != null && firstGui.inventorySlots != null ? firstGui : null;
-    }
-
-    public NEIRecipeWidget getRecipeWidget() {
-        return new NEIRecipeWidget(this);
     }
 
     public IOverlayHandler getOverlayHandler(GuiContainer gui) {
@@ -152,6 +149,7 @@ public class RecipeHandlerRef {
         if (overlayHandler != null && overlayHandler.canCraft(firstGui, this.handler, this.recipeIndex)) {
 
             if (!firstGui.equals(firstGui.mc.currentScreen)) {
+                if (!firstGui.mc.func_152345_ab()) return false;
                 firstGui.mc.displayGuiScreen(firstGui);
             }
 
@@ -171,6 +169,8 @@ public class RecipeHandlerRef {
         return transferAlghoritmCache.computeIfAbsent(overlayHandler.getClass(), clazz -> {
 
             try {
+                final Method transferRecipe = overlayHandler.getClass()
+                        .getMethod("transferRecipe", GuiContainer.class, IRecipeHandler.class, int.class, int.class);
 
                 if (overlayHandler instanceof DefaultOverlayHandler) {
                     final Class<?> overlayRecipeClazz = overlayHandler.getClass()
@@ -182,14 +182,11 @@ public class RecipeHandlerRef {
                                     boolean.class)
                             .getDeclaringClass();
 
-                    if (overlayRecipeClazz.equals(DefaultOverlayHandler.class)) {
-                        return true;
-                    }
+                    return overlayRecipeClazz.equals(DefaultOverlayHandler.class)
+                            || !transferRecipe.getDeclaringClass().equals(DefaultOverlayHandler.class);
                 }
 
-                return !overlayHandler.getClass()
-                        .getMethod("transferRecipe", GuiContainer.class, IRecipeHandler.class, int.class, int.class)
-                        .isDefault();
+                return !transferRecipe.isDefault();
             } catch (NoSuchMethodException e) {}
 
             return false;
