@@ -11,11 +11,7 @@ import com.github.bsideup.jabel.Desugar;
 
 import cpw.mods.fml.common.Loader;
 
-/**
- * A mark where Angelica doesn't render terrain passes the depth test, so a player would see the mark through the
- * unrendered blocks. To keep each mark on terrain that Angelica renders, the mob overlay has marks only inside a
- * {@code MobOverlayCull}.
- */
+/** Culls the mob overlay to the distance and the chunks in which Angelica renders terrain. */
 @Desugar
 public record MobOverlayCull(double centreX, double centreY, double centreZ, double radius) {
 
