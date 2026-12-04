@@ -10,12 +10,14 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 
 import org.lwjgl.opengl.GL11;
 
 import com.cardinalstar.cubicchunks.world.api.IMinMaxHeight;
 
 import codechicken.nei.KeyManager.IKeyStateTracker;
+import codechicken.nei.moboverlay.MobOverlayBox;
 import codechicken.nei.moboverlay.MobOverlayCull;
 import codechicken.nei.moboverlay.MobOverlayDisplayList;
 import codechicken.nei.moboverlay.MobOverlayFace;
@@ -41,6 +43,10 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
     public static void onWorldUnload() {
         MOB_OVERLAY_SCAN.clear();
         MOB_OVERLAY_LIST.delete();
+    }
+
+    public static void onChunkLoadChange(Chunk chunk) {
+        MOB_OVERLAY_SCAN.markChunkLoadChange(chunk.worldObj, chunk.xPosition, chunk.zPosition);
     }
 
     @Override
@@ -101,17 +107,23 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
         final long worldTicks = entity.worldObj.getTotalWorldTime();
         final double cullDistance = MobOverlayCull.readCullDistance();
-        final MobOverlayCull cull = MOB_OVERLAY_LIST.getCull();
-        final boolean isPastTerrain = cull == null
-                || cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullDistance);
+        final MobOverlayCull cull = MOB_OVERLAY_LIST.getCompiledCull();
+        final boolean isPastTerrain = cull == null || cull.reachesPastTerrain(
+                viewEntityX,
+                viewEntityY,
+                viewEntityZ,
+                cullDistance,
+                MOB_OVERLAY_LIST.getCompiledBox());
         final boolean isShortOfTerrain = !isPastTerrain && cull.fallsShortOfTerrain(cullDistance);
-        if (isPastTerrain || MOB_OVERLAY_LIST.hasRenderedTerrainChanged(MOB_OVERLAY_SCAN, entity.worldObj)
-                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getVersion(), style, worldTicks, isShortOfTerrain)) {
+        if (isPastTerrain || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN, style, worldTicks, isShortOfTerrain)) {
+            final MobOverlayBox box = MOB_OVERLAY_SCAN.createBox();
+            final boolean needsNewCull = cull == null || isShortOfTerrain
+                    || cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
             // Angelica measures the distance to terrain from the view entity's position
-            final MobOverlayCull newCull = isPastTerrain || isShortOfTerrain
-                    ? MobOverlayCull.createAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance)
+            final MobOverlayCull newCull = needsNewCull
+                    ? MobOverlayCull.createAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box)
                     : cull;
-            compileMobOverlayList(style, worldTicks, newCull, entity.worldObj);
+            compileMobOverlayList(style, worldTicks, newCull, box, entity.worldObj);
         }
 
         beginMobOverlayDraw(style);
@@ -119,20 +131,23 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
     }
 
     private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks, MobOverlayCull cull,
-            World world) {
-        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, style, worldTicks, cull);
+            MobOverlayBox box, World world) {
+        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, box, style, worldTicks, cull);
         for (int chunkX = MOB_OVERLAY_SCAN.getMinChunkX(); chunkX <= MOB_OVERLAY_SCAN.getMaxChunkX(); chunkX++) {
             for (int chunkZ = MOB_OVERLAY_SCAN.getMinChunkZ(); chunkZ <= MOB_OVERLAY_SCAN.getMaxChunkZ(); chunkZ++) {
-                final boolean isTerrainRendered = MobOverlayCull.isTerrainRendered(world, chunkX, chunkZ);
-                if (!MOB_OVERLAY_LIST.beginStaleChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ, isTerrainRendered)) continue;
+                final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, box.minY(), box.maxY());
+                if (!MOB_OVERLAY_LIST.beginStaleChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ, cover)) continue;
 
-                MOB_OVERLAY_LIST.endChunk(isTerrainRendered && compileChunkFaces(style, cull, chunkX, chunkZ));
+                final boolean hasChunkFaces = MobOverlayCull.isTerrainRendered(world, chunkX, chunkZ)
+                        && compileChunkFaces(style, cull, cover, chunkX, chunkZ);
+                MOB_OVERLAY_LIST.endChunk(hasChunkFaces);
             }
         }
         MOB_OVERLAY_LIST.endCompile(MOB_OVERLAY_SCAN);
     }
 
-    private static boolean compileChunkFaces(MobOverlayStyle style, MobOverlayCull cull, int chunkX, int chunkZ) {
+    private static boolean compileChunkFaces(MobOverlayStyle style, MobOverlayCull cull,
+            MobOverlayCull.ChunkCover cover, int chunkX, int chunkZ) {
         final float alpha = style.computeAlpha();
         final Tessellator tessellator = Tessellator.instance;
         final int cornerX = chunkX << MobOverlayScan.CHUNK_SHIFT;
@@ -142,7 +157,6 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final int minY = MOB_OVERLAY_SCAN.getMinY();
         final int width = MOB_OVERLAY_SCAN.getWidth();
         final int height = MOB_OVERLAY_SCAN.getHeight();
-        final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, minY + height);
         if (cover == MobOverlayCull.ChunkCover.OUTSIDE) return false;
 
         final int firstBoxX = Math.max(cornerX - minX, 0);
@@ -155,7 +169,8 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
             for (int boxZ = firstBoxZ; boxZ < endBoxZ; boxZ++) {
                 MOB_OVERLAY_SCAN.readColumn(boxX, boxZ, COLUMN_SPAWN_MARKS);
                 for (int boxY = 0; boxY < height; boxY++) {
-                    if (MobOverlayScan.extractSpawnMode(COLUMN_SPAWN_MARKS[boxY]) == MobOverlayScan.NO_SPAWN) continue;
+                    final byte spawnMode = MobOverlayScan.extractSpawnMode(COLUMN_SPAWN_MARKS[boxY]);
+                    if (spawnMode == MobOverlayScan.NO_SPAWN) continue;
                     if (cover == MobOverlayCull.ChunkCover.CROSSING
                             && !cull.showsCell(minX + boxX, minY + boxY, minZ + boxZ)) {
                         continue;
@@ -168,7 +183,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                     if (style.needsNeighbourSpawnModes()) {
                         loadNeighbourSpawnModes(cull, boxX, boxY, boxZ);
                     } else {
-                        MARKED_FACE.setNeighbourMode(0, 0, MobOverlayScan.extractSpawnMode(COLUMN_SPAWN_MARKS[boxY]));
+                        MARKED_FACE.setNeighbourSpawnMode(0, 0, spawnMode);
                     }
                     MARKED_FACE.applyColor(style.colouring, alpha);
                     style.addVertices(MARKED_FACE);
@@ -214,7 +229,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                         MOB_OVERLAY_SCAN.getMinZ() + neighbourBoxZ);
                 final byte spawnMode = isShown ? MOB_OVERLAY_SCAN.readSpawnMode(neighbourBoxX, boxY, neighbourBoxZ)
                         : MobOverlayFace.OUTSIDE_SCAN;
-                MARKED_FACE.setNeighbourMode(offsetX, offsetZ, spawnMode);
+                MARKED_FACE.setNeighbourSpawnMode(offsetX, offsetZ, spawnMode);
             }
         }
     }

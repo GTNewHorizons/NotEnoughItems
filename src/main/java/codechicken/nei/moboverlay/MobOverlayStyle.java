@@ -34,9 +34,10 @@ public enum MobOverlayStyle {
                 for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
                     // a corner subcell is drawn when either edge next to the corner is outlined or when the corner is
                     // an inside corner
-                    final boolean isOutline = face.isEdgeOutlined(offsetX, offsetZ) || face.isEdgeOutlined(offsetX, 0)
-                            || face.isEdgeOutlined(0, offsetZ);
-                    if (isOutline) addSubcell(face, offsetX, offsetZ);
+                    final boolean isSubcellOutlined = face.isNeighbourInOtherArea(offsetX, offsetZ)
+                            || face.isNeighbourInOtherArea(offsetX, 0)
+                            || face.isNeighbourInOtherArea(0, offsetZ);
+                    if (isSubcellOutlined) addSubcell(face, offsetX, offsetZ);
                 }
             }
         }
@@ -113,7 +114,6 @@ public enum MobOverlayStyle {
         this.colouring = colouring;
     }
 
-    /** Case-insensitive. Returns {@link #DEFAULT} for an unknown name. */
     public static MobOverlayStyle parseStyle(String rawStyle) {
         for (MobOverlayStyle candidate : values()) {
             if (candidate.formatName().equalsIgnoreCase(rawStyle)) return candidate;

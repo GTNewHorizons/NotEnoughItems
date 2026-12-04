@@ -47,7 +47,7 @@ public final class MobOverlayScan {
     private int verticalRadius;
     private int width;
     private int height;
-    // a ring buffer over the box. `findCell()` returns the index of a block's spawn mark
+    // a ring buffer over the box
     private byte[] spawnMarks = new byte[0];
     private boolean[] isColumnDirty = new boolean[0];
     private boolean hasDirtyColumns;
@@ -56,15 +56,17 @@ public final class MobOverlayScan {
     private int minZ;
     private int nextRescanColumn;
     private int version;
-    private int chunkWidth;
+    private int chunkLoadVersion;
+    private int widthInChunks;
     private int[] chunkVersions = new int[0];
     private int lastChunkVersion;
-    private boolean hasSpawnMarks;
+    private boolean isBoxScanned;
     private long scannedTicks;
     private World scannedWorld;
 
     public void clear() {
-        if (scannedWorld == null && width == 0) return;
+        final boolean isCleared = scannedWorld == null && width == 0;
+        if (isCleared) return;
 
         if (scannedWorld != null) scannedWorld.removeWorldAccess(changeListener);
         radius = 0;
@@ -73,23 +75,14 @@ public final class MobOverlayScan {
         height = 0;
         spawnMarks = new byte[0];
         isColumnDirty = new boolean[0];
-        chunkWidth = 0;
+        widthInChunks = 0;
         chunkVersions = new int[0];
-        hasSpawnMarks = false;
+        isBoxScanned = false;
         scannedWorld = null;
         // a world isn't garbage-collected while `column.chunk` references a chunk of the world
         column.chunk = null;
     }
 
-    /**
-     * {@code update()} scans every column after one of these:
-     * <ul>
-     * <li>{@link #clear}</li>
-     * <li>a change of {@code newRadius} or {@code newVerticalRadius}</li>
-     * <li>a world change</li>
-     * <li>a move of {@link #getWidth} blocks or more across, or {@link #getHeight} blocks or more up or down</li>
-     * </ul>
-     */
     public void update(Entity entity, int newRadius, int newVerticalRadius) {
         final World world = entity.worldObj;
         final int clampedRadius = (int) MathHelper.clip(newRadius, MIN_RADIUS, MAX_RADIUS);
@@ -101,9 +94,10 @@ public final class MobOverlayScan {
         final int centreX = MathHelper.floor_double(entity.posX);
         final int centreY = (int) MathHelper.clip(entity.posY, verticalRadius, world.getHeight() - verticalRadius);
         final int centreZ = MathHelper.floor_double(entity.posZ);
-        final boolean isNearBox = Math.abs(centreX - radius - minX) < width && Math.abs(centreZ - radius - minZ) < width
+        final boolean overlapsScannedBox = Math.abs(centreX - radius - minX) < width
+                && Math.abs(centreZ - radius - minZ) < width
                 && Math.abs(centreY - verticalRadius - minY) < height;
-        final boolean needsFullScan = !hasSpawnMarks || world != scannedWorld || !isNearBox;
+        final boolean needsFullScan = !isBoxScanned || world != scannedWorld || !overlapsScannedBox;
         if (needsFullScan) {
             if (world != scannedWorld) watchWorld(world);
             scanFullBox(centreX, centreY, centreZ);
@@ -120,12 +114,38 @@ public final class MobOverlayScan {
         if (isChanged) version++;
     }
 
+    /**
+     * When a chunk loads or unloads on the client, the result of {@link MobOverlayCull#isTerrainRendered} can change
+     * for the chunk columns around the chunk.
+     */
+    public void markChunkLoadChange(World world, int chunkX, int chunkZ) {
+        if (world != scannedWorld) return;
+
+        final int fromChunkX = Math.max(chunkX - 1, getMinChunkX());
+        final int toChunkX = Math.min(chunkX + 1, getMaxChunkX());
+        final int fromChunkZ = Math.max(chunkZ - 1, getMinChunkZ());
+        final int toChunkZ = Math.min(chunkZ + 1, getMaxChunkZ());
+        final boolean touchesBox = fromChunkX <= toChunkX && fromChunkZ <= toChunkZ;
+        if (!touchesBox) return;
+
+        for (int markedChunkX = fromChunkX; markedChunkX <= toChunkX; markedChunkX++) {
+            for (int markedChunkZ = fromChunkZ; markedChunkZ <= toChunkZ; markedChunkZ++) {
+                markChunk(markedChunkX, markedChunkZ);
+            }
+        }
+        chunkLoadVersion++;
+    }
+
     public int getVersion() {
         return version;
     }
 
-    public int getChunkWidth() {
-        return chunkWidth;
+    public int getChunkLoadVersion() {
+        return chunkLoadVersion;
+    }
+
+    public int getWidthInChunks() {
+        return widthInChunks;
     }
 
     public int getWidth() {
@@ -164,24 +184,20 @@ public final class MobOverlayScan {
         return (minZ + width - 1) >> CHUNK_SHIFT;
     }
 
-    /**
-     * The version of a chunk column changes:
-     * <ul>
-     * <li>on a full scan</li>
-     * <li>when a spawn mark in or beside the chunk column changes</li>
-     * <li>when an edge of the box moves through the chunk column</li>
-     * </ul>
-     */
+    public MobOverlayBox createBox() {
+        return new MobOverlayBox(minX, minY, minZ, minX + width, minY + height, minZ + width);
+    }
+
     public int readChunkVersion(int chunkX, int chunkZ) {
-        return chunkVersions[findChunk(chunkX, chunkZ)];
+        return chunkVersions[indexChunk(chunkX, chunkZ)];
     }
 
     public byte readSpawnMode(int boxX, int boxY, int boxZ) {
-        return extractSpawnMode(spawnMarks[findCell(minX + boxX, minY + boxY, minZ + boxZ)]);
+        return extractSpawnMode(spawnMarks[indexCell(minX + boxX, minY + boxY, minZ + boxZ)]);
     }
 
     public void readColumn(int boxX, int boxZ, byte[] columnSpawnMarks) {
-        final int columnStart = findColumn(minX + boxX, minZ + boxZ) * height;
+        final int columnStart = indexColumn(minX + boxX, minZ + boxZ) * height;
         final int bottomCell = Math.floorMod(minY, height);
         System.arraycopy(spawnMarks, columnStart + bottomCell, columnSpawnMarks, 0, height - bottomCell);
         System.arraycopy(spawnMarks, columnStart, columnSpawnMarks, height - bottomCell, bottomCell);
@@ -203,9 +219,9 @@ public final class MobOverlayScan {
         height = 2 * newVerticalRadius + 1;
         spawnMarks = new byte[width * width * height];
         isColumnDirty = new boolean[width * width];
-        chunkWidth = ((width - 1) >> CHUNK_SHIFT) + 2;
-        chunkVersions = new int[chunkWidth * chunkWidth];
-        hasSpawnMarks = false;
+        widthInChunks = ((width - 1) >> CHUNK_SHIFT) + 2;
+        chunkVersions = new int[widthInChunks * widthInChunks];
+        isBoxScanned = false;
         nextRescanColumn = 0;
     }
 
@@ -219,7 +235,7 @@ public final class MobOverlayScan {
             }
         }
         markAllChunks();
-        hasSpawnMarks = true;
+        isBoxScanned = true;
         version++;
         scannedTicks = scannedWorld.getTotalWorldTime();
     }
@@ -280,7 +296,7 @@ public final class MobOverlayScan {
         boolean isChanged = false;
         for (int x = minX; x < minX + width; x++) {
             for (int z = minZ; z < minZ + width; z++) {
-                if (isColumnDirty[findColumn(x, z)]) isChanged |= rescanColumn(x, z);
+                if (isColumnDirty[indexColumn(x, z)]) isChanged |= rescanColumn(x, z);
             }
         }
         return isChanged;
@@ -301,7 +317,7 @@ public final class MobOverlayScan {
 
     private boolean scanColumn(int x, int z) {
         column.moveTo(x, z);
-        isColumnDirty[findColumn(x, z)] = false;
+        isColumnDirty[indexColumn(x, z)] = false;
         return column.scan(minY, minY + height);
     }
 
@@ -352,19 +368,19 @@ public final class MobOverlayScan {
     }
 
     private void markChunk(int chunkX, int chunkZ) {
-        chunkVersions[findChunk(chunkX, chunkZ)] = ++lastChunkVersion;
+        chunkVersions[indexChunk(chunkX, chunkZ)] = ++lastChunkVersion;
     }
 
-    public int findChunk(int chunkX, int chunkZ) {
-        return Math.floorMod(chunkX, chunkWidth) * chunkWidth + Math.floorMod(chunkZ, chunkWidth);
+    public int indexChunk(int chunkX, int chunkZ) {
+        return Math.floorMod(chunkX, widthInChunks) * widthInChunks + Math.floorMod(chunkZ, widthInChunks);
     }
 
-    private int findColumn(int x, int z) {
+    private int indexColumn(int x, int z) {
         return Math.floorMod(x, width) * width + Math.floorMod(z, width);
     }
 
-    private int findCell(int x, int y, int z) {
-        return findColumn(x, z) * height + Math.floorMod(y, height);
+    private int indexCell(int x, int y, int z) {
+        return indexColumn(x, z) * height + Math.floorMod(y, height);
     }
 
     private final class Column {
@@ -402,7 +418,7 @@ public final class MobOverlayScan {
             for (int y = fromY; y < toY; y++) {
                 final byte spawnMode = canBiomeSpawn && y <= topY ? getSpawnMode(y) : NO_SPAWN;
                 final byte spawnMark = spawnMode == NO_SPAWN ? NO_SPAWN : createSpawnMark(spawnMode, readCoverTop(y));
-                final int cell = findCell(x, y, z);
+                final int cell = indexCell(x, y, z);
                 isChanged |= spawnMarks[cell] != spawnMark;
                 spawnMarks[cell] = spawnMark;
             }
@@ -518,7 +534,7 @@ public final class MobOverlayScan {
         }
 
         private void markColumn(int x, int z) {
-            isColumnDirty[findColumn(x, z)] = true;
+            isColumnDirty[indexColumn(x, z)] = true;
             hasDirtyColumns = true;
         }
     }

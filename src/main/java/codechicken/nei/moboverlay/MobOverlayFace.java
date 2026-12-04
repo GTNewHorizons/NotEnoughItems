@@ -21,7 +21,7 @@ public final class MobOverlayFace {
         this.z = z;
     }
 
-    public void setNeighbourMode(int offsetX, int offsetZ, byte spawnMode) {
+    public void setNeighbourSpawnMode(int offsetX, int offsetZ, byte spawnMode) {
         neighbourModes[indexNeighbour(offsetX, offsetZ)] = spawnMode;
     }
 
@@ -34,7 +34,7 @@ public final class MobOverlayFace {
         Tessellator.instance.setColorRGBA_I(rgb, Math.round(alpha * 255));
     }
 
-    public boolean isEdgeOutlined(int offsetX, int offsetZ) {
+    public boolean isNeighbourInOtherArea(int offsetX, int offsetZ) {
         final byte neighbourMode = neighbourModes[indexNeighbour(offsetX, offsetZ)];
         return neighbourMode != neighbourModes[indexNeighbour(0, 0)] && neighbourMode != OUTSIDE_SCAN;
     }
@@ -46,7 +46,6 @@ public final class MobOverlayFace {
         addVertex(1, 0);
     }
 
-    /** The texture is upright to a player facing north (-z). */
     public void addTexturedFace() {
         addTexturedVertex(0, 0);
         addTexturedVertex(0, 1);

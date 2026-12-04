@@ -52,16 +52,33 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
     }
 
     public static MobOverlayCull createAround(double viewEntityX, double viewEntityY, double viewEntityZ,
-            double cullDistance) {
-        return new MobOverlayCull(viewEntityX, viewEntityY, viewEntityZ, computeRadius(cullDistance));
+            double cullDistance, MobOverlayBox box) {
+        final MobOverlayCull cull = new MobOverlayCull(
+                viewEntityX,
+                viewEntityY,
+                viewEntityZ,
+                computeRadius(cullDistance));
+        final boolean isBoxInside = cull
+                .containsBox(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+        // The box moves with the view entity, and the cull doesn't. A finite cull would cut cells of the moved box
+        // inside the cull distance.
+        return isBoxInside ? new MobOverlayCull(viewEntityX, viewEntityY, viewEntityZ, Double.POSITIVE_INFINITY) : cull;
     }
 
-    public boolean reachesPastTerrain(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance) {
+    public boolean reachesPastTerrain(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance,
+            MobOverlayBox box) {
         final boolean isEmpty = radius == 0;
         if (isEmpty) return false;
 
-        final double horizontalDistance = Math.hypot(centreX - viewEntityX, centreZ - viewEntityZ);
-        return horizontalDistance + radius > cullDistance || Math.abs(centreY - viewEntityY) + radius > cullDistance;
+        // a shown cell is inside both the cull and the box
+        final double horizontalReach = Math.min(
+                Math.hypot(centreX - viewEntityX, centreZ - viewEntityZ) + radius,
+                Math.hypot(
+                        computeFarthest(box.minX(), box.maxX(), viewEntityX),
+                        computeFarthest(box.minZ(), box.maxZ(), viewEntityZ)));
+        final double verticalReach = Math
+                .min(Math.abs(centreY - viewEntityY) + radius, computeFarthest(box.minY(), box.maxY(), viewEntityY));
+        return horizontalReach > cullDistance || verticalReach > cullDistance;
     }
 
     public boolean fallsShortOfTerrain(double cullDistance) {
@@ -81,9 +98,9 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
 
         final double nearestX = computeNearest(minX, maxX, centreX);
         final double nearestZ = computeNearest(minZ, maxZ, centreZ);
-        final boolean isApart = nearestX * nearestX + nearestZ * nearestZ >= radius * radius
+        final boolean isOutside = nearestX * nearestX + nearestZ * nearestZ >= radius * radius
                 || computeNearest(minY, maxY, centreY) >= radius;
-        return isApart ? ChunkCover.OUTSIDE : ChunkCover.CROSSING;
+        return isOutside ? ChunkCover.OUTSIDE : ChunkCover.CROSSING;
     }
 
     private boolean containsBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {

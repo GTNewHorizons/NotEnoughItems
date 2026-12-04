@@ -34,6 +34,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import org.apache.commons.io.FileUtils;
@@ -438,6 +439,17 @@ public class ClientHandler {
     @SubscribeEvent
     public void renderLastEvent(RenderWorldLastEvent event) {
         if (NEIClientConfig.isEnabled()) WorldOverlayRenderer.render(event.partialTicks);
+    }
+
+    @SubscribeEvent
+    public void onChunkLoad(ChunkEvent.Load event) {
+        // the integrated server posts `ChunkEvent` on the server thread for the chunks of the server world
+        if (event.world.isRemote) WorldOverlayRenderer.onChunkLoadChange(event.getChunk());
+    }
+
+    @SubscribeEvent
+    public void onChunkUnload(ChunkEvent.Unload event) {
+        if (event.world.isRemote) WorldOverlayRenderer.onChunkLoadChange(event.getChunk());
     }
 
     @SideOnly(Side.CLIENT)
