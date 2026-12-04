@@ -48,11 +48,8 @@ public final class MobOverlayDisplayList {
             boolean isShortOfTerrain) {
         final int MIN_COMPILE_TICKS = 5;
         if (firstListId == NO_LIST || compiledStyle != currentStyle) return true;
-        // a mark over a chunk that Angelica stops rendering would pass the depth test during the wait
         if (compiledChunkLoadVersion != scan.getChunkLoadVersion()) return true;
 
-        // the total world time of the client is the time of the last time packet from the server, so `worldTicks` can
-        // be lower than `compiledTicks` without a world change
         final boolean isWaitOver = worldTicks - compiledTicks >= MIN_COMPILE_TICKS || worldTicks < compiledTicks;
         return (compiledScanVersion != scan.getVersion() || isShortOfTerrain) && isWaitOver;
     }

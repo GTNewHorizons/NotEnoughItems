@@ -58,11 +58,10 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
                 viewEntityY,
                 viewEntityZ,
                 computeRadius(cullDistance));
-        final boolean isBoxInside = cull
+        final boolean isBoxInsideCull = cull
                 .containsBox(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
-        // The box moves with the view entity, and the cull doesn't. A finite cull would cut cells of the moved box
-        // inside the cull distance.
-        return isBoxInside ? new MobOverlayCull(viewEntityX, viewEntityY, viewEntityZ, Double.POSITIVE_INFINITY) : cull;
+        return isBoxInsideCull ? new MobOverlayCull(viewEntityX, viewEntityY, viewEntityZ, Double.POSITIVE_INFINITY)
+                : cull;
     }
 
     public boolean reachesPastTerrain(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance,
