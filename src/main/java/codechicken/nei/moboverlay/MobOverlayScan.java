@@ -18,8 +18,8 @@ import net.minecraft.world.chunk.Chunk;
 import codechicken.lib.math.MathHelper;
 
 /**
- * {@code MobOverlayScan} has spawn marks of blocks in a box around the player. A cell is the position of one block in
- * the box.
+ * {@code MobOverlayScan} has spawn marks of blocks in a box around the player. Each block position of the box is a
+ * cell.
  */
 public final class MobOverlayScan {
 
@@ -388,8 +388,8 @@ public final class MobOverlayScan {
             canBiomeSpawn = !biome.getSpawnableList(EnumCreatureType.monster).isEmpty()
                     && biome.getSpawningChance() > 0;
             chunk = scannedWorld.getChunkFromBlockCoords(x, z);
-            // `Chunk.getHeightValue()` would skip a block with a light opacity of 0. A mob can spawn on Tinkers'
-            // Construct slime grass, a hopper or a full snow block, and each of these blocks has a light opacity of 0.
+            // `Chunk.getHeightValue()` would skip a block with a light opacity of 0. Such blocks include Tinkers'
+            // Construct slime grass, a hopper, and a full snow block, and a mob can spawn on each of these blocks.
             final int SECTION_HEIGHT = 16;
             int y = Math.min(minY + height - 1, chunk.getTopFilledSegment() + SECTION_HEIGHT - 1);
             while (y >= minY && chunk.getBlock(localX, y, localZ).isAir(chunk.worldObj, x, y, z)) y--;
@@ -420,7 +420,7 @@ public final class MobOverlayScan {
             }
 
             // Vanilla `SpawnerAnimals.canCreatureTypeSpawnAtLocation()` rejects a normal cube in the cell (such as the
-            // inside of a stone block). This test skips the light reads and spawn test for such a cell.
+            // inside of a stone block).
             if (chunk.getBlock(localX, y, localZ).isNormalCube()) return NO_SPAWN;
 
             if (chunk.getSavedLightValue(EnumSkyBlock.Block, localX, y, localZ) >= MIN_SAFE_LIGHT || !SpawnerAnimals

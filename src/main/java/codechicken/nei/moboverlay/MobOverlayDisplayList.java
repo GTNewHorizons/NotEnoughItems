@@ -5,13 +5,19 @@ import java.util.Arrays;
 import javax.annotation.Nullable;
 
 import net.minecraft.client.renderer.GLAllocation;
+import net.minecraft.world.World;
 
 import org.lwjgl.opengl.GL11;
 
 /**
  * {@code MobOverlayDisplayList} compiles the overlay quads of each chunk column of a {@link MobOverlayScan} box into
- * one GL display list. A compile rebuilds a list when {@link MobOverlayScan#readChunkVersion} returns a new version for
- * the list's chunk column, or when a new {@link MobOverlayCull} changes the cells of the list.
+ * one GL display list. The list of a chunk column is compiled again after one of these:
+ * <ul>
+ * <li>a change of the style</li>
+ * <li>a new version from {@link MobOverlayScan#readChunkVersion} for the chunk column</li>
+ * <li>a new {@link MobOverlayCull} that changes the cells of the chunk column</li>
+ * <li>a change of the result of {@link MobOverlayCull#isTerrainRendered} for the chunk column</li>
+ * </ul>
  */
 public final class MobOverlayDisplayList {
 
@@ -27,6 +33,7 @@ public final class MobOverlayDisplayList {
     private boolean[] hasFaces = new boolean[0];
     private int[] compiledChunkVersion = new int[0];
     private boolean[] isCutByCull = new boolean[0];
+    private boolean[] wasTerrainRendered = new boolean[0];
     @Nullable
     private MobOverlayCull cull;
     private boolean isCullChanged;
@@ -50,6 +57,19 @@ public final class MobOverlayDisplayList {
         return (scanVersion != currentScanVersion || isShortOfTerrain) && isWaitOver;
     }
 
+    public boolean hasRenderedTerrainChanged(MobOverlayScan scan, World world) {
+        for (int chunkX = scan.getMinChunkX(); chunkX <= scan.getMaxChunkX(); chunkX++) {
+            for (int chunkZ = scan.getMinChunkZ(); chunkZ <= scan.getMaxChunkZ(); chunkZ++) {
+                final int chunk = scan.findChunk(chunkX, chunkZ);
+                if (isCompiled[chunk]
+                        && wasTerrainRendered[chunk] != MobOverlayCull.isTerrainRendered(world, chunkX, chunkZ)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public void beginCompile(MobOverlayScan scan, MobOverlayStyle newStyle, long worldTicks, MobOverlayCull newCull) {
         if (chunkWidth != scan.getChunkWidth()) resize(scan.getChunkWidth());
         if (style != newStyle) Arrays.fill(isCompiled, false);
@@ -63,15 +83,20 @@ public final class MobOverlayDisplayList {
         anchorZ = scan.getMinZ();
     }
 
-    public boolean beginStaleChunk(MobOverlayScan scan, int chunkX, int chunkZ) {
+    public boolean beginStaleChunk(MobOverlayScan scan, int chunkX, int chunkZ, boolean isTerrainRendered) {
         final int chunk = scan.findChunk(chunkX, chunkZ);
         final int chunkVersion = scan.readChunkVersion(chunkX, chunkZ);
         final boolean isCut = cull.classifyChunk(chunkX, chunkZ, scan.getMinY(), scan.getMinY() + scan.getHeight())
                 != MobOverlayCull.ChunkCover.INSIDE;
         final boolean isCutChanged = isCullChanged && (isCutByCull[chunk] || isCut);
-        if (isCompiled[chunk] && compiledChunkVersion[chunk] == chunkVersion && !isCutChanged) return false;
+        if (isCompiled[chunk] && compiledChunkVersion[chunk] == chunkVersion
+                && !isCutChanged
+                && wasTerrainRendered[chunk] == isTerrainRendered) {
+            return false;
+        }
 
         isCutByCull[chunk] = isCut;
+        wasTerrainRendered[chunk] = isTerrainRendered;
         isCompiled[chunk] = true;
         compiledChunkVersion[chunk] = chunkVersion;
         compilingChunk = chunk;
@@ -123,6 +148,7 @@ public final class MobOverlayDisplayList {
         hasFaces = new boolean[chunkCount];
         compiledChunkVersion = new int[chunkCount];
         isCutByCull = new boolean[chunkCount];
+        wasTerrainRendered = new boolean[chunkCount];
     }
 
     public void delete() {

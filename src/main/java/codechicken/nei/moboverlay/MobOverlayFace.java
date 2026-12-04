@@ -36,7 +36,6 @@ public final class MobOverlayFace {
 
     public boolean isEdgeOutlined(int offsetX, int offsetZ) {
         final byte neighbourMode = neighbourModes[indexNeighbour(offsetX, offsetZ)];
-        // `MobOverlayStyle.CONNECTED` doesn't outline the outside edge of the scan
         return neighbourMode != neighbourModes[indexNeighbour(0, 0)] && neighbourMode != OUTSIDE_SCAN;
     }
 

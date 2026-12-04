@@ -18,20 +18,22 @@ class MobOverlayCullTest {
     private static final int RANDOM_CASES = 400;
 
     /**
-     * Angelica renders each block within the cull distance of the camera, so the depth test discards a mark inside the
-     * cull behind terrain.
+     * Angelica renders each block within the cull distance of the view entity, so the depth test discards a mark inside
+     * the cull behind terrain.
      */
     @Test
-    void acceptedCellIsInsideCullDistanceOfMovedCamera() {
+    void acceptedCellIsInsideCullDistanceOfMovedViewEntity() {
         final Random random = new Random(SEED);
         int checkedCells = 0;
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
             for (int move = 0; move < 20; move++) {
-                final double cameraX = cullCase.cameraX + (random.nextDouble() - 0.5) * cullCase.cullDistance;
-                final double cameraY = cullCase.cameraY + (random.nextDouble() - 0.5) * cullCase.cullDistance;
-                final double cameraZ = cullCase.cameraZ + (random.nextDouble() - 0.5) * cullCase.cullDistance;
-                if (cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullCase.cullDistance)) continue;
+                // a move of up to 1.5 blocks along each axis is under the margin about a quarter of the time
+                final double MOVE_SPAN = 3;
+                final double viewEntityX = cullCase.viewEntityX + (random.nextDouble() - 0.5) * MOVE_SPAN;
+                final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() - 0.5) * MOVE_SPAN;
+                final double viewEntityZ = cullCase.viewEntityZ + (random.nextDouble() - 0.5) * MOVE_SPAN;
+                if (cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance)) continue;
 
                 for (int cell = 0; cell < 50; cell++) {
                     final int x = (int) Math
@@ -43,7 +45,7 @@ class MobOverlayCullTest {
                     if (!cull.showsCell(x, y, z)) continue;
 
                     checkedCells++;
-                    assertCellInsideCullDistance(x, y, z, cameraX, cameraY, cameraZ, cullCase.cullDistance);
+                    assertCellInsideCullDistance(x, y, z, viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance);
                 }
             }
         }
@@ -51,19 +53,19 @@ class MobOverlayCullTest {
     }
 
     @Test
-    void moveUnderTwoBlocksKeepsCullWithinTerrain() {
+    void moveUnderOneBlockKeepsCullWithinTerrain() {
         final Random random = new Random(SEED);
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
             for (int move = 0; move < 20; move++) {
-                final double MAX_MOVE = 2 - 1e-9;
+                final double MAX_MOVE = 1 - 1e-9;
                 final double angle = random.nextDouble() * 2 * Math.PI;
                 final double horizontalMove = random.nextDouble() * MAX_MOVE;
-                final double cameraX = cullCase.cameraX + Math.cos(angle) * horizontalMove;
-                final double cameraY = cullCase.cameraY + (random.nextDouble() * 2 - 1) * MAX_MOVE;
-                final double cameraZ = cullCase.cameraZ + Math.sin(angle) * horizontalMove;
+                final double viewEntityX = cullCase.viewEntityX + Math.cos(angle) * horizontalMove;
+                final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() * 2 - 1) * MAX_MOVE;
+                final double viewEntityZ = cullCase.viewEntityZ + Math.sin(angle) * horizontalMove;
                 assertFalse(
-                        cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullCase.cullDistance),
+                        cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance),
                         cullCase.toString());
             }
         }
@@ -114,15 +116,15 @@ class MobOverlayCullTest {
         assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON).showsCell(2, 0, 3));
     }
 
-    private static void assertCellInsideCullDistance(int x, int y, int z, double cameraX, double cameraY,
-            double cameraZ, double cullDistance) {
+    private static void assertCellInsideCullDistance(int x, int y, int z, double viewEntityX, double viewEntityY,
+            double viewEntityZ, double cullDistance) {
         for (int cornerX = x; cornerX <= x + 1; cornerX++) {
             for (int cornerY = y; cornerY <= y + 1; cornerY++) {
                 for (int cornerZ = z; cornerZ <= z + 1; cornerZ++) {
-                    final double horizontalDistance = Math.hypot(cornerX - cameraX, cornerZ - cameraZ);
+                    final double horizontalDistance = Math.hypot(cornerX - viewEntityX, cornerZ - viewEntityZ);
                     final String corner = cornerX + " " + cornerY + " " + cornerZ;
                     assertTrue(horizontalDistance < cullDistance, corner);
-                    assertTrue(Math.abs(cornerY - cameraY) < cullDistance, corner);
+                    assertTrue(Math.abs(cornerY - viewEntityY) < cullDistance, corner);
                 }
             }
         }
@@ -152,9 +154,8 @@ class MobOverlayCullTest {
 
     private static List<CullCase> generateCases(Random random) {
         final List<CullCase> cases = new ArrayList<>();
-        // boundary values: Blindness, the change of the margin from 2 blocks to an eighth of the distance, and centres
-        // on block corners
-        for (double cullDistance : new double[] { 1.5, 2, 4, 5.5, 16, 16.5, 32, 192.5, 1024 }) {
+        // boundary values: cull distances at most the margin, Blindness, and centres on block corners
+        for (double cullDistance : new double[] { 0.5, 1, 1.5, 2, 4, 5.5, 16, 32, 192.5, 1024 }) {
             cases.add(new CullCase(0, 0, 0, cullDistance));
             cases.add(new CullCase(0.5, 64.5, 0.5, cullDistance));
             cases.add(new CullCase(-0.999, 12.25, -16, cullDistance));
@@ -172,25 +173,31 @@ class MobOverlayCullTest {
 
     private static final class CullCase {
 
-        private final double cameraX;
-        private final double cameraY;
-        private final double cameraZ;
+        private final double viewEntityX;
+        private final double viewEntityY;
+        private final double viewEntityZ;
         private final double cullDistance;
 
-        private CullCase(double cameraX, double cameraY, double cameraZ, double cullDistance) {
-            this.cameraX = cameraX;
-            this.cameraY = cameraY;
-            this.cameraZ = cameraZ;
+        private CullCase(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance) {
+            this.viewEntityX = viewEntityX;
+            this.viewEntityY = viewEntityY;
+            this.viewEntityZ = viewEntityZ;
             this.cullDistance = cullDistance;
         }
 
         private MobOverlayCull createCull() {
-            return MobOverlayCull.createAround(cameraX, cameraY, cameraZ, cullDistance);
+            return MobOverlayCull.createAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance);
         }
 
         @Override
         public String toString() {
-            return "camera " + cameraX + " " + cameraY + " " + cameraZ + ", cull distance " + cullDistance;
+            return "view entity " + viewEntityX
+                    + " "
+                    + viewEntityY
+                    + " "
+                    + viewEntityZ
+                    + ", cull distance "
+                    + cullDistance;
         }
     }
 }

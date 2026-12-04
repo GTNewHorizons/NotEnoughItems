@@ -8,7 +8,7 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
-/** Styles are marks drawn on blocks where mobs can spawn. */
+/** A style is the look of the marks on blocks where mobs can spawn. */
 public enum MobOverlayStyle {
 
     /** NEI's original cross from corner to corner. */

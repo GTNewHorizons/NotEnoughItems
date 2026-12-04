@@ -1,10 +1,15 @@
 package codechicken.nei.moboverlay;
 
+import net.irisshaders.iris.api.v0.IrisApi;
 import net.minecraft.client.Minecraft;
+import net.minecraft.potion.Potion;
+import net.minecraft.world.World;
 
 import org.lwjgl.opengl.GL11;
 
 import com.github.bsideup.jabel.Desugar;
+
+import cpw.mods.fml.common.Loader;
 
 /**
  * A mark where Angelica doesn't render terrain passes the depth test, so a player would see the mark through the
@@ -14,27 +19,53 @@ import com.github.bsideup.jabel.Desugar;
 @Desugar
 public record MobOverlayCull(double centreX, double centreY, double centreZ, double radius) {
 
+    private static final double MARGIN = 1;
+
     public static double readCullDistance() {
+        final Minecraft minecraft = Minecraft.getMinecraft();
+        final double renderDistance = minecraft.gameSettings.renderDistanceChunks * MobOverlayScan.CHUNK_WIDTH;
+        // Angelica renders terrain past the fog end while a shader pack is in use. Terrain past a few blocks is black
+        // in the Blindness fog of the Complementary shader pack, and the player would see a mark past the fog end
+        // through the fog.
+        if (isShaderPackInUse() && !minecraft.renderViewEntity.isPotionActive(Potion.blindness)) return renderDistance;
+
         final double fogDistance = Math.floor(GL11.glGetFloat(GL11.GL_FOG_END)) + 0.5;
-        return Math.min(
-                Minecraft.getMinecraft().gameSettings.renderDistanceChunks * MobOverlayScan.CHUNK_WIDTH,
-                fogDistance);
+        return Math.min(renderDistance, fogDistance);
     }
 
-    public static MobOverlayCull createAround(double cameraX, double cameraY, double cameraZ, double cullDistance) {
-        return new MobOverlayCull(cameraX, cameraY, cameraZ, computeRadius(cullDistance));
+    private static boolean isShaderPackInUse() {
+        return Loader.isModLoaded("angelica") && IrisApi.getInstance().isShaderPackInUse();
     }
 
-    public boolean reachesPastTerrain(double cameraX, double cameraY, double cameraZ, double cullDistance) {
+    /**
+     * Celeritas renders a chunk only when the chunk and the 8 chunks around the chunk are loaded on the client ({@code
+     * ChunkTrackerImpl.canChunkRender()}).
+     */
+    public static boolean isTerrainRendered(World world, int chunkX, int chunkZ) {
+        for (int offsetX = -1; offsetX <= 1; offsetX++) {
+            for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
+                // the client returns an empty chunk for a chunk that isn't loaded
+                if (world.getChunkFromChunkCoords(chunkX + offsetX, chunkZ + offsetZ).isEmpty()) return false;
+            }
+        }
+        return true;
+    }
+
+    public static MobOverlayCull createAround(double viewEntityX, double viewEntityY, double viewEntityZ,
+            double cullDistance) {
+        return new MobOverlayCull(viewEntityX, viewEntityY, viewEntityZ, computeRadius(cullDistance));
+    }
+
+    public boolean reachesPastTerrain(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance) {
         final boolean isEmpty = radius == 0;
         if (isEmpty) return false;
 
-        final double horizontalDistance = Math.hypot(centreX - cameraX, centreZ - cameraZ);
-        return horizontalDistance + radius > cullDistance || Math.abs(centreY - cameraY) + radius > cullDistance;
+        final double horizontalDistance = Math.hypot(centreX - viewEntityX, centreZ - viewEntityZ);
+        return horizontalDistance + radius > cullDistance || Math.abs(centreY - viewEntityY) + radius > cullDistance;
     }
 
     public boolean fallsShortOfTerrain(double cullDistance) {
-        return computeRadius(cullDistance) - radius > computeMargin(cullDistance);
+        return computeRadius(cullDistance) - radius > MARGIN;
     }
 
     public boolean showsCell(int x, int y, int z) {
@@ -63,14 +94,7 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
     }
 
     private static double computeRadius(double cullDistance) {
-        return Math.max(0, cullDistance - computeMargin(cullDistance));
-    }
-
-    private static double computeMargin(double cullDistance) {
-        // a new cull doesn't reach past the terrain while the camera moves less than the margin
-        final double MIN_MARGIN = 2;
-        final double MARGIN_SHARE = 1.0 / 8;
-        return Math.max(MIN_MARGIN, cullDistance * MARGIN_SHARE);
+        return Math.max(0, cullDistance - MARGIN);
     }
 
     private static double computeFarthest(int min, int max, double centre) {
@@ -81,7 +105,6 @@ public record MobOverlayCull(double centreX, double centreY, double centreZ, dou
         return Math.max(0, Math.max(min - centre, centre - max));
     }
 
-    /** {@link #classifyChunk} returns the part of a chunk column inside the cull. */
     public enum ChunkCover {
         INSIDE,
         OUTSIDE,

@@ -5,7 +5,6 @@ import java.lang.reflect.Method;
 import java.util.concurrent.Callable;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ChatComponentText;
@@ -101,35 +100,33 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final MobOverlayStyle style = MobOverlayStyle
                 .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
         final long worldTicks = entity.worldObj.getTotalWorldTime();
-        // `ActiveRenderInfo.objectX` is the offset of the camera from the eye, such as the offset of a third-person
-        // camera
-        final double cameraX = viewEntityX + ActiveRenderInfo.objectX;
-        final double cameraY = viewEntityY + entity.getEyeHeight() + ActiveRenderInfo.objectY;
-        final double cameraZ = viewEntityZ + ActiveRenderInfo.objectZ;
         final double cullDistance = MobOverlayCull.readCullDistance();
         final MobOverlayCull cull = MOB_OVERLAY_LIST.getCull();
-        final boolean isPastTerrain = cull == null || cull.reachesPastTerrain(cameraX, cameraY, cameraZ, cullDistance);
+        final boolean isPastTerrain = cull == null
+                || cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullDistance);
         final boolean isShortOfTerrain = !isPastTerrain && cull.fallsShortOfTerrain(cullDistance);
-        if (isPastTerrain
+        if (isPastTerrain || MOB_OVERLAY_LIST.hasRenderedTerrainChanged(MOB_OVERLAY_SCAN, entity.worldObj)
                 || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN.getVersion(), style, worldTicks, isShortOfTerrain)) {
+            // Angelica measures the distance to terrain from the view entity's position
             final MobOverlayCull newCull = isPastTerrain || isShortOfTerrain
-                    ? MobOverlayCull.createAround(cameraX, cameraY, cameraZ, cullDistance)
+                    ? MobOverlayCull.createAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance)
                     : cull;
-            compileMobOverlayList(style, worldTicks, newCull);
+            compileMobOverlayList(style, worldTicks, newCull, entity.worldObj);
         }
 
         beginMobOverlayDraw(style);
         MOB_OVERLAY_LIST.draw((int) viewEntityX, (int) viewEntityY, (int) viewEntityZ);
-        endMobOverlayDraw();
     }
 
-    private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks, MobOverlayCull cull) {
+    private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks, MobOverlayCull cull,
+            World world) {
         MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, style, worldTicks, cull);
         for (int chunkX = MOB_OVERLAY_SCAN.getMinChunkX(); chunkX <= MOB_OVERLAY_SCAN.getMaxChunkX(); chunkX++) {
             for (int chunkZ = MOB_OVERLAY_SCAN.getMinChunkZ(); chunkZ <= MOB_OVERLAY_SCAN.getMaxChunkZ(); chunkZ++) {
-                if (!MOB_OVERLAY_LIST.beginStaleChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ)) continue;
+                final boolean isTerrainRendered = MobOverlayCull.isTerrainRendered(world, chunkX, chunkZ);
+                if (!MOB_OVERLAY_LIST.beginStaleChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ, isTerrainRendered)) continue;
 
-                MOB_OVERLAY_LIST.endChunk(compileChunkFaces(style, cull, chunkX, chunkZ));
+                MOB_OVERLAY_LIST.endChunk(isTerrainRendered && compileChunkFaces(style, cull, chunkX, chunkZ));
             }
         }
         MOB_OVERLAY_LIST.endCompile(MOB_OVERLAY_SCAN);
@@ -220,16 +217,6 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 MARKED_FACE.setNeighbourMode(offsetX, offsetZ, spawnMode);
             }
         }
-    }
-
-    /**
-     * {@code endMobOverlayDraw()} undoes each GL state change of {@link #beginMobOverlayDraw} but the texture binding.
-     */
-    private static void endMobOverlayDraw() {
-        GL11.glDepthMask(true);
-        GL11.glEnable(GL11.GL_LIGHTING);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glDisable(GL11.GL_BLEND);
     }
 
     private static void renderChunkBounds(Entity entity, int intOffsetX, int intOffsetY, int intOffsetZ) {
