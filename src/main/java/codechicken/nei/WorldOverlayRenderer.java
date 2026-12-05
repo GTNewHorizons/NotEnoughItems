@@ -77,15 +77,14 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         double viewEntityY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
         double viewEntityZ = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
 
-        int originX = (int) viewEntityX;
-        int originY = (int) viewEntityY;
-        int originZ = (int) viewEntityZ;
-
-        GL11.glTranslated(-viewEntityX + originX, -viewEntityY + originY, -viewEntityZ + originZ);
+        GL11.glTranslated(
+                -viewEntityX + (int) viewEntityX,
+                -viewEntityY + (int) viewEntityY,
+                -viewEntityZ + (int) viewEntityZ);
 
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthFunc(GL11.GL_LEQUAL);
-        renderChunkBounds(entity, originX, originY, originZ);
+        renderChunkBounds(entity, (int) viewEntityX, (int) viewEntityY, (int) viewEntityZ);
         renderMobSpawnOverlay(entity, viewEntityX, viewEntityY, viewEntityZ);
         GL11.glPopMatrix();
         GL11.glPopAttrib();
