@@ -7,9 +7,9 @@ public final class MobOverlayFace {
 
     public static final byte OUTSIDE_SCAN = -2;
 
-    private static final int NEIGHBOURHOOD_SIZE = 3;
+    private static final int NEIGHBORHOOD_SIZE = 3;
 
-    private final byte[] neighbourModes = new byte[NEIGHBOURHOOD_SIZE * NEIGHBOURHOOD_SIZE];
+    private final byte[] neighborModes = new byte[NEIGHBORHOOD_SIZE * NEIGHBORHOOD_SIZE];
     private double x;
     private double y;
     private double z;
@@ -21,22 +21,22 @@ public final class MobOverlayFace {
         this.z = z;
     }
 
-    public void setNeighbourSpawnMode(int offsetX, int offsetZ, byte spawnMode) {
-        neighbourModes[indexNeighbour(offsetX, offsetZ)] = spawnMode;
+    public void setNeighborSpawnMode(int offsetX, int offsetZ, byte spawnMode) {
+        neighborModes[findNeighborIndex(offsetX, offsetZ)] = spawnMode;
     }
 
-    public void applyColor(MobOverlayStyle.Colouring colouring, float alpha) {
-        final boolean isNightOnly = neighbourModes[indexNeighbour(0, 0)] == MobOverlayScan.NIGHT_ONLY;
-        final int rgb = switch (colouring) {
+    public void applyColor(MobOverlayStyle.Palette palette, float alpha) {
+        final boolean isNightOnly = neighborModes[findNeighborIndex(0, 0)] == MobOverlayScan.NIGHT_ONLY;
+        final int rgb = switch (palette) {
             case OVERLAY -> isNightOnly ? 0xFFFF00 : 0xFF0000;
             case STICKER -> isNightOnly ? 0xFFFFFF : 0xFF7373;
         };
         Tessellator.instance.setColorRGBA_I(rgb, Math.round(alpha * 255));
     }
 
-    public boolean isNeighbourInOtherArea(int offsetX, int offsetZ) {
-        final byte neighbourMode = neighbourModes[indexNeighbour(offsetX, offsetZ)];
-        return neighbourMode != neighbourModes[indexNeighbour(0, 0)] && neighbourMode != OUTSIDE_SCAN;
+    public boolean isConnected(int offsetX, int offsetZ) {
+        final byte neighborMode = neighborModes[findNeighborIndex(offsetX, offsetZ)];
+        return neighborMode != neighborModes[findNeighborIndex(0, 0)] && neighborMode != OUTSIDE_SCAN;
     }
 
     public void addFullFace() {
@@ -62,7 +62,7 @@ public final class MobOverlayFace {
         addVertex(offsetX, offsetZ);
     }
 
-    private static int indexNeighbour(int offsetX, int offsetZ) {
-        return (offsetX + 1) * NEIGHBOURHOOD_SIZE + offsetZ + 1;
+    private static int findNeighborIndex(int offsetX, int offsetZ) {
+        return (offsetX + 1) * NEIGHBORHOOD_SIZE + offsetZ + 1;
     }
 }

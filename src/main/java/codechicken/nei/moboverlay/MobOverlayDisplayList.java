@@ -16,14 +16,14 @@ public final class MobOverlayDisplayList {
 
     private static final int NO_LIST = -1;
 
-    private int firstListId = NO_LIST;
-    private int parentListId = NO_LIST;
+    private int firstChunkListId = NO_LIST;
+    private int overlayListId = NO_LIST;
     @Nullable
     private MobOverlayBox compiledBox;
     private int widthInChunks;
     private boolean[] isCompiled = new boolean[0];
-    private boolean[] hasFaces = new boolean[0];
-    private int[] compiledChunkVersion = new int[0];
+    private boolean[] hasMarks = new boolean[0];
+    private int[] compiledChunkVersions = new int[0];
     private boolean[] isCutByCull = new boolean[0];
     @Nullable
     private MobOverlayCull compiledCull;
@@ -32,7 +32,7 @@ public final class MobOverlayDisplayList {
     private int compiledChunkLoadVersion;
     private MobOverlayStyle compiledStyle;
     private long compiledTicks;
-    private int compilingChunk;
+    private int compilingChunkIndex;
 
     @Nullable
     public MobOverlayCull getCompiledCull() {
@@ -45,13 +45,14 @@ public final class MobOverlayDisplayList {
     }
 
     public boolean isCompileDue(MobOverlayScan scan, MobOverlayStyle currentStyle, long worldTicks,
-            boolean isShortOfTerrain) {
+            boolean isShortOfCullDistance) {
         final int MIN_COMPILE_TICKS = 5;
-        if (firstListId == NO_LIST || compiledStyle != currentStyle) return true;
+        if (firstChunkListId == NO_LIST || compiledStyle != currentStyle) return true;
         if (compiledChunkLoadVersion != scan.getChunkLoadVersion()) return true;
 
-        final boolean isWaitOver = worldTicks - compiledTicks >= MIN_COMPILE_TICKS || worldTicks < compiledTicks;
-        return (compiledScanVersion != scan.getVersion() || isShortOfTerrain) && isWaitOver;
+        final boolean hasCompileIntervalPassed = worldTicks - compiledTicks >= MIN_COMPILE_TICKS
+                || worldTicks < compiledTicks;
+        return (compiledScanVersion != scan.getVersion() || isShortOfCullDistance) && hasCompileIntervalPassed;
     }
 
     public void beginCompile(MobOverlayScan scan, MobOverlayBox box, MobOverlayStyle newStyle, long worldTicks,
@@ -67,39 +68,40 @@ public final class MobOverlayDisplayList {
         compiledBox = box;
     }
 
-    public boolean beginStaleChunk(MobOverlayScan scan, int chunkX, int chunkZ, MobOverlayCull.ChunkCover cover) {
+    public boolean beginStaleChunk(MobOverlayScan scan, int chunkX, int chunkZ,
+            MobOverlayCull.ChunkCullStatus cullStatus) {
         final int chunk = scan.indexChunk(chunkX, chunkZ);
         final int chunkVersion = scan.readChunkVersion(chunkX, chunkZ);
-        final boolean isCut = cover != MobOverlayCull.ChunkCover.INSIDE;
+        final boolean isCut = cullStatus != MobOverlayCull.ChunkCullStatus.INSIDE;
         final boolean isCutChanged = isCullChanged && (isCutByCull[chunk] || isCut);
-        if (isCompiled[chunk] && compiledChunkVersion[chunk] == chunkVersion && !isCutChanged) return false;
+        if (isCompiled[chunk] && compiledChunkVersions[chunk] == chunkVersion && !isCutChanged) return false;
 
         isCutByCull[chunk] = isCut;
         isCompiled[chunk] = true;
-        compiledChunkVersion[chunk] = chunkVersion;
-        compilingChunk = chunk;
-        GL11.glNewList(firstListId + chunk, GL11.GL_COMPILE);
+        compiledChunkVersions[chunk] = chunkVersion;
+        compilingChunkIndex = chunk;
+        GL11.glNewList(firstChunkListId + chunk, GL11.GL_COMPILE);
         return true;
     }
 
-    public void endChunk(boolean hasChunkFaces) {
+    public void endChunk(boolean hasChunkMarks) {
         GL11.glEndList();
-        hasFaces[compilingChunk] = hasChunkFaces;
+        hasMarks[compilingChunkIndex] = hasChunkMarks;
     }
 
     public void endCompile(MobOverlayScan scan) {
-        GL11.glNewList(parentListId, GL11.GL_COMPILE);
+        GL11.glNewList(overlayListId, GL11.GL_COMPILE);
         for (int chunkX = scan.getMinChunkX(); chunkX <= scan.getMaxChunkX(); chunkX++) {
             for (int chunkZ = scan.getMinChunkZ(); chunkZ <= scan.getMaxChunkZ(); chunkZ++) {
                 final int chunk = scan.indexChunk(chunkX, chunkZ);
-                if (!hasFaces[chunk]) continue;
+                if (!hasMarks[chunk]) continue;
 
                 GL11.glPushMatrix();
                 GL11.glTranslated(
                         (chunkX << MobOverlayScan.CHUNK_SHIFT) - compiledBox.minX(),
                         0,
                         (chunkZ << MobOverlayScan.CHUNK_SHIFT) - compiledBox.minZ());
-                GL11.glCallList(firstListId + chunk);
+                GL11.glCallList(firstChunkListId + chunk);
                 GL11.glPopMatrix();
             }
         }
@@ -110,7 +112,7 @@ public final class MobOverlayDisplayList {
     public void draw(int originX, int originY, int originZ) {
         GL11.glPushMatrix();
         GL11.glTranslated(compiledBox.minX() - originX, compiledBox.minY() - originY, compiledBox.minZ() - originZ);
-        GL11.glCallList(parentListId);
+        GL11.glCallList(overlayListId);
         GL11.glPopMatrix();
     }
 
@@ -119,21 +121,21 @@ public final class MobOverlayDisplayList {
         delete();
 
         widthInChunks = newWidthInChunks;
-        firstListId = GLAllocation.generateDisplayLists(chunkCount + 1);
-        parentListId = firstListId + chunkCount;
+        firstChunkListId = GLAllocation.generateDisplayLists(chunkCount + 1);
+        overlayListId = firstChunkListId + chunkCount;
 
         isCompiled = new boolean[chunkCount];
-        hasFaces = new boolean[chunkCount];
-        compiledChunkVersion = new int[chunkCount];
+        hasMarks = new boolean[chunkCount];
+        compiledChunkVersions = new int[chunkCount];
         isCutByCull = new boolean[chunkCount];
     }
 
     public void delete() {
-        if (firstListId == NO_LIST) return;
+        if (firstChunkListId == NO_LIST) return;
 
-        GLAllocation.deleteDisplayLists(firstListId);
-        firstListId = NO_LIST;
-        parentListId = NO_LIST;
+        GLAllocation.deleteDisplayLists(firstChunkListId);
+        firstChunkListId = NO_LIST;
+        overlayListId = NO_LIST;
         widthInChunks = 0;
         Arrays.fill(isCompiled, false);
         compiledCull = null;

@@ -11,7 +11,7 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MobOverlayCull#showsCell} is true only for a cell inside the distance in which Angelica renders terrain.
+ * {@link MobOverlayCull#showsCell} is true only for a cell inside the cull distance.
  */
 class MobOverlayCullTest {
 
@@ -35,7 +35,7 @@ class MobOverlayCullTest {
                 final double viewEntityX = cullCase.viewEntityX + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityZ = cullCase.viewEntityZ + (random.nextDouble() - 0.5) * MOVE_SPAN;
-                if (cull.reachesPastTerrain(viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance, box)) {
+                if (cull.reachesPastCullDistance(viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance, box)) {
                     continue;
                 }
 
@@ -59,7 +59,7 @@ class MobOverlayCullTest {
     }
 
     @Test
-    void moveUnderOneBlockKeepsCullWithinTerrain() {
+    void moveUnderOneBlockKeepsCullWithinCullDistance() {
         final Random random = new Random(SEED);
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
@@ -71,7 +71,7 @@ class MobOverlayCullTest {
                 final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() * 2 - 1) * MAX_MOVE;
                 final double viewEntityZ = cullCase.viewEntityZ + Math.sin(angle) * horizontalMove;
                 assertFalse(
-                        cull.reachesPastTerrain(
+                        cull.reachesPastCullDistance(
                                 viewEntityX,
                                 viewEntityY,
                                 viewEntityZ,
@@ -106,8 +106,8 @@ class MobOverlayCullTest {
             for (int chunkX = box.minX() >> 4; chunkX <= (box.maxX() - 1) >> 4; chunkX++) {
                 for (int chunkZ = box.minZ() >> 4; chunkZ <= (box.maxZ() - 1) >> 4; chunkZ++) {
                     assertEquals(
-                            MobOverlayCull.ChunkCover.INSIDE,
-                            cull.classifyChunk(chunkX, chunkZ, box.minY(), box.maxY()),
+                            MobOverlayCull.ChunkCullStatus.INSIDE,
+                            cull.classifyChunkCullStatus(chunkX, chunkZ, box.minY(), box.maxY()),
                             cullCase.toString());
                 }
             }
@@ -116,10 +116,10 @@ class MobOverlayCullTest {
     }
 
     @Test
-    void infiniteCullReachesPastTerrainOnceBoxCornerPassesCullDistance() {
+    void infiniteCullReachesPastCullDistanceOnceBoxCornerPassesIt() {
         final Random random = new Random(SEED);
-        int pastTerrainMoves = 0;
-        int withinTerrainMoves = 0;
+        int pastCullDistanceMoves = 0;
+        int withinCullDistanceMoves = 0;
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
             if (Double.isFinite(cull.radius())) continue;
@@ -129,16 +129,19 @@ class MobOverlayCullTest {
                 final double viewEntityX = cullCase.viewEntityX + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityZ = cullCase.viewEntityZ + (random.nextDouble() - 0.5) * MOVE_SPAN;
-                final boolean isCornerPastTerrain = computeBoxReach(cullCase.box, viewEntityX, viewEntityY, viewEntityZ)
-                        > cullCase.cullDistance;
-                if (isCornerPastTerrain) {
-                    pastTerrainMoves++;
+                final boolean isCornerPastCullDistance = computeBoxReach(
+                        cullCase.box,
+                        viewEntityX,
+                        viewEntityY,
+                        viewEntityZ) > cullCase.cullDistance;
+                if (isCornerPastCullDistance) {
+                    pastCullDistanceMoves++;
                 } else {
-                    withinTerrainMoves++;
+                    withinCullDistanceMoves++;
                 }
                 assertEquals(
-                        isCornerPastTerrain,
-                        cull.reachesPastTerrain(
+                        isCornerPastCullDistance,
+                        cull.reachesPastCullDistance(
                                 viewEntityX,
                                 viewEntityY,
                                 viewEntityZ,
@@ -148,31 +151,34 @@ class MobOverlayCullTest {
             }
         }
         assertTrue(
-                pastTerrainMoves > 0 && withinTerrainMoves > 0,
-                pastTerrainMoves + " past terrain, " + withinTerrainMoves + " within terrain");
+                pastCullDistanceMoves > 0 && withinCullDistanceMoves > 0,
+                pastCullDistanceMoves + " past the cull distance, "
+                        + withinCullDistanceMoves
+                        + " within the cull distance");
     }
 
     @Test
-    void chunkCoverAgreesWithEachCell() {
+    void chunkCullStatusAgreesWithEachCell() {
         final Random random = new Random(SEED);
-        final int[] coverCounts = new int[MobOverlayCull.ChunkCover.values().length];
+        final int[] cullStatusCounts = new int[MobOverlayCull.ChunkCullStatus.values().length];
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
             for (int chunk = 0; chunk < 4; chunk++) {
                 final int chunkSpread = (int) Math.ceil(cullCase.cullDistance / 16) + 2;
-                final int chunkX = ((int) Math.floor(cull.centreX()) >> 4) + random.nextInt(2 * chunkSpread)
+                final int chunkX = ((int) Math.floor(cull.centerX()) >> 4) + random.nextInt(2 * chunkSpread)
                         - chunkSpread;
-                final int chunkZ = ((int) Math.floor(cull.centreZ()) >> 4) + random.nextInt(2 * chunkSpread)
+                final int chunkZ = ((int) Math.floor(cull.centerZ()) >> 4) + random.nextInt(2 * chunkSpread)
                         - chunkSpread;
-                final int minY = (int) Math.floor(cull.centreY()) - random.nextInt((int) cullCase.cullDistance + 4);
+                final int minY = (int) Math.floor(cull.centerY()) - random.nextInt((int) cullCase.cullDistance + 4);
                 final int maxY = minY + 1 + random.nextInt(24);
-                final MobOverlayCull.ChunkCover cover = cull.classifyChunk(chunkX, chunkZ, minY, maxY);
-                coverCounts[cover.ordinal()]++;
-                assertCoverMatchesCells(cull, cover, chunkX, chunkZ, minY, maxY);
+                final MobOverlayCull.ChunkCullStatus cullStatus = cull
+                        .classifyChunkCullStatus(chunkX, chunkZ, minY, maxY);
+                cullStatusCounts[cullStatus.ordinal()]++;
+                assertCullStatusMatchesCells(cull, cullStatus, chunkX, chunkZ, minY, maxY);
             }
         }
-        for (MobOverlayCull.ChunkCover cover : MobOverlayCull.ChunkCover.values()) {
-            assertTrue(coverCounts[cover.ordinal()] > 0, "no chunk is " + cover);
+        for (MobOverlayCull.ChunkCullStatus cullStatus : MobOverlayCull.ChunkCullStatus.values()) {
+            assertTrue(cullStatusCounts[cullStatus.ordinal()] > 0, "no chunk is " + cullStatus);
         }
     }
 
@@ -181,10 +187,10 @@ class MobOverlayCullTest {
         final Random random = new Random(SEED);
         for (CullCase cullCase : generateCases(random)) {
             final MobOverlayCull cull = cullCase.createCull();
-            assertFalse(cull.fallsShortOfTerrain(cullCase.cullDistance), cullCase.toString());
+            assertFalse(cull.fallsShortOfCullDistance(cullCase.cullDistance), cullCase.toString());
             assertEquals(
                     Double.isFinite(cull.radius()),
-                    cull.fallsShortOfTerrain(cullCase.cullDistance * 2 + 8),
+                    cull.fallsShortOfCullDistance(cullCase.cullDistance * 2 + 8),
                     cullCase.toString());
         }
     }
@@ -192,10 +198,10 @@ class MobOverlayCullTest {
     @Test
     void cellReachingRadiusIsOutside() {
         final double EPSILON = 1e-9;
-        // the cell from (0, 0, 0) to (1, 1, 1) reaches 1 block above the centre
+        // the cell from (0, 0, 0) to (1, 1, 1) reaches 1 block above the center
         assertFalse(new MobOverlayCull(0.5, 0, 0.5, 1).showsCell(0, 0, 0));
         assertTrue(new MobOverlayCull(0.5, 0, 0.5, 1 + EPSILON).showsCell(0, 0, 0));
-        // the cell from (2, 0, 3) to (3, 1, 4) reaches 5 blocks from the centre, horizontally
+        // the cell from (2, 0, 3) to (3, 1, 4) reaches 5 blocks from the center, horizontally
         assertFalse(new MobOverlayCull(0, 0.5, 0, 5).showsCell(2, 0, 3));
         assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON).showsCell(2, 0, 3));
     }
@@ -227,8 +233,8 @@ class MobOverlayCullTest {
         return reach;
     }
 
-    private static void assertCoverMatchesCells(MobOverlayCull cull, MobOverlayCull.ChunkCover cover, int chunkX,
-            int chunkZ, int minY, int maxY) {
+    private static void assertCullStatusMatchesCells(MobOverlayCull cull, MobOverlayCull.ChunkCullStatus cullStatus,
+            int chunkX, int chunkZ, int minY, int maxY) {
         boolean hasInsideCell = false;
         boolean hasOutsideCell = false;
         for (int x = chunkX << 4; x < (chunkX + 1) << 4; x++) {
@@ -242,7 +248,7 @@ class MobOverlayCullTest {
                 }
             }
         }
-        switch (cover) {
+        switch (cullStatus) {
             case INSIDE -> assertFalse(hasOutsideCell, cull.toString());
             case OUTSIDE -> assertFalse(hasInsideCell, cull.toString());
             case CROSSING -> {}
@@ -254,7 +260,7 @@ class MobOverlayCullTest {
         // boundary values of these kinds:
         // - cull distances at most the margin
         // - the cull distance under Blindness
-        // - centres on block corners
+        // - centers on block corners
         // - the smallest and the largest scan box
         for (double cullDistance : new double[] { 0.5, 1, 1.5, 2, 4, 5.5, 16, 32, 192.5, 1024 }) {
             for (int[] radii : new int[][] { { MobOverlayScan.MIN_RADIUS, MobOverlayScan.MIN_VERTICAL_RADIUS },
@@ -309,7 +315,7 @@ class MobOverlayCullTest {
         }
 
         private MobOverlayCull createCull() {
-            return MobOverlayCull.createAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
+            return MobOverlayCull.createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
         }
 
         @Override

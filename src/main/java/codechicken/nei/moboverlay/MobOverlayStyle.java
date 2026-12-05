@@ -29,14 +29,13 @@ public enum MobOverlayStyle {
         @Override
         public void addVertices(MobOverlayFace face) {
             face.addFullFace();
-            face.applyColor(Colouring.OVERLAY, MARK_ALPHA);
+            face.applyColor(Palette.OVERLAY, MARK_ALPHA);
             for (int offsetX = -1; offsetX <= 1; offsetX++) {
                 for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
                     // a corner subcell is drawn when either edge next to the corner is outlined or when the corner is
                     // an inside corner
-                    final boolean isSubcellOutlined = face.isNeighbourInOtherArea(offsetX, offsetZ)
-                            || face.isNeighbourInOtherArea(offsetX, 0)
-                            || face.isNeighbourInOtherArea(0, offsetZ);
+                    final boolean isSubcellOutlined = face.isConnected(offsetX, offsetZ) || face.isConnected(offsetX, 0)
+                            || face.isConnected(0, offsetZ);
                     if (isSubcellOutlined) addSubcell(face, offsetX, offsetZ);
                 }
             }
@@ -44,7 +43,7 @@ public enum MobOverlayStyle {
 
         /**
          * {@code CONNECTED} splits the top face into 9 subcells in a grid of 3 x 3. Each of the 8 outer subcells
-         * reaches {@code OUTLINE_WIDTH} blocks in from the edge of the face, and the centre subcell fills the rest of
+         * reaches {@code OUTLINE_WIDTH} blocks in from the edge of the face, and the center subcell fills the rest of
          * the face.
          */
         private void addSubcell(MobOverlayFace face, int offsetX, int offsetZ) {
@@ -70,17 +69,17 @@ public enum MobOverlayStyle {
 
         @Override
         public void addVertices(MobOverlayFace face) {
-            final double CENTRE = 0.5;
+            final double CENTER = 0.5;
             final double HALF_SIDE = 7.0 / 64;
-            face.addVertex(CENTRE - HALF_SIDE, CENTRE - HALF_SIDE);
-            face.addVertex(CENTRE - HALF_SIDE, CENTRE + HALF_SIDE);
-            face.addVertex(CENTRE + HALF_SIDE, CENTRE + HALF_SIDE);
-            face.addVertex(CENTRE + HALF_SIDE, CENTRE - HALF_SIDE);
+            face.addVertex(CENTER - HALF_SIDE, CENTER - HALF_SIDE);
+            face.addVertex(CENTER - HALF_SIDE, CENTER + HALF_SIDE);
+            face.addVertex(CENTER + HALF_SIDE, CENTER + HALF_SIDE);
+            face.addVertex(CENTER + HALF_SIDE, CENTER - HALF_SIDE);
         }
     },
 
     /** A pufferfish sticker on the block. */
-    PUFFERFISH("pufferfish", Colouring.STICKER) {
+    PUFFERFISH("pufferfish", Palette.STICKER) {
 
         @Override
         public void addVertices(MobOverlayFace face) {
@@ -97,21 +96,21 @@ public enum MobOverlayStyle {
     public final int glPrimitive;
     @Nullable
     public final ResourceLocation texture;
-    public final Colouring colouring;
+    public final Palette palette;
     private final String configName;
 
     MobOverlayStyle(String configName, int glPrimitive) {
         this.configName = configName;
         this.glPrimitive = glPrimitive;
         this.texture = null;
-        this.colouring = Colouring.OVERLAY;
+        this.palette = Palette.OVERLAY;
     }
 
-    MobOverlayStyle(String configName, Colouring colouring) {
+    MobOverlayStyle(String configName, Palette palette) {
         this.configName = configName;
         this.glPrimitive = GL11.GL_QUADS;
         this.texture = new ResourceLocation("nei", "textures/overlay/" + configName + ".png");
-        this.colouring = colouring;
+        this.palette = palette;
     }
 
     public static MobOverlayStyle parseStyle(String rawStyle) {
@@ -142,7 +141,7 @@ public enum MobOverlayStyle {
         };
     }
 
-    public boolean needsNeighbourSpawnModes() {
+    public boolean needsNeighborSpawnModes() {
         return switch (this) {
             case CONNECTED -> true;
             case X, SQUARE, PUFFERFISH -> false;
@@ -151,10 +150,10 @@ public enum MobOverlayStyle {
 
     public abstract void addVertices(MobOverlayFace face);
 
-    public enum Colouring {
+    public enum Palette {
         /** Yellow marks where mobs spawn only at night and red marks where mobs spawn at any time. */
         OVERLAY,
-        /** Texture colours with a red tint where mobs spawn at any time. */
+        /** Texture colors with a red tint where mobs spawn at any time. */
         STICKER
     }
 }
