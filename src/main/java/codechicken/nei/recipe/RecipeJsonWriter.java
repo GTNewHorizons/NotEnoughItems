@@ -269,13 +269,12 @@ public class RecipeJsonWriter {
             return null;
         }
 
-        final boolean isPausedItemDamageSound = StackInfo.isPausedItemDamageSound();
+        StackInfo.pauseItemDamageSound(true);
 
         try {
-            StackInfo.pauseItemDamageSound(true);
             return stack.getItem().getContainerItem(stack);
         } finally {
-            StackInfo.pauseItemDamageSound(isPausedItemDamageSound);
+            StackInfo.pauseItemDamageSound(false);
         }
     }
 

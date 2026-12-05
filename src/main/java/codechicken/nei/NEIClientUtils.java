@@ -598,8 +598,9 @@ public class NEIClientUtils extends NEIServerUtils {
     }
 
     public static void playClickSound() {
-        mc().getSoundHandler()
-                .playSound(PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), 1.0F));
+        mc().func_152344_a(
+                () -> mc().getSoundHandler().playSound(
+                        PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), 1.0F)));
     }
 
     public static void reportErrorBuffered(Throwable e, Set<String> buffer, String cause) {
