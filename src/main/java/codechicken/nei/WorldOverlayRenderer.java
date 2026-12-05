@@ -16,11 +16,13 @@ import org.lwjgl.opengl.GL11;
 
 import com.cardinalstar.cubicchunks.world.api.IMinMaxHeight;
 
+import codechicken.lib.math.MathHelper;
 import codechicken.nei.KeyManager.IKeyStateTracker;
 import codechicken.nei.moboverlay.MobOverlayBox;
 import codechicken.nei.moboverlay.MobOverlayCull;
 import codechicken.nei.moboverlay.MobOverlayDisplayList;
 import codechicken.nei.moboverlay.MobOverlayFace;
+import codechicken.nei.moboverlay.MobOverlayLook;
 import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.moboverlay.MobOverlayStyle;
 import cpw.mods.fml.relauncher.ReflectionHelper;
@@ -34,6 +36,9 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
     private static final MobOverlayFace MARKED_FACE = new MobOverlayFace();
     private static final MobOverlayDisplayList MOB_OVERLAY_LIST = new MobOverlayDisplayList();
     private static final byte[] COLUMN_SPAWN_MARKS = new byte[2 * MobOverlayScan.MAX_VERTICAL_RADIUS + 1];
+    // `readMobOverlayLook()` returns this look while the settings and `minLineY` stay the same, and doesn't allocate a
+    // look per frame
+    private static MobOverlayLook mobOverlayLook = MobOverlayLook.DEFAULT;
 
     public static void reset() {
         isMobOverlayOn = false;
@@ -103,8 +108,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 entity,
                 NEIClientConfig.getIntSetting("world.overlays.mobOverlayRadius"),
                 NEIClientConfig.getIntSetting("world.overlays.mobOverlayVerticalRadius"));
-        final MobOverlayStyle style = MobOverlayStyle
-                .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
+        final MobOverlayLook look = readMobOverlayLook(entity, viewEntityY);
         final long worldTicks = entity.worldObj.getTotalWorldTime();
         final double cullDistance = MobOverlayCull.readCullDistance();
         final MobOverlayCull cull = MOB_OVERLAY_LIST.getCompiledCull();
@@ -116,7 +120,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 MOB_OVERLAY_LIST.getCompiledBox());
         final boolean isShortOfCullDistance = !isPastCullDistance && cull.fallsShortOfCullDistance(cullDistance);
         if (isPastCullDistance
-                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN, style, worldTicks, isShortOfCullDistance)) {
+                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN, look, worldTicks, isShortOfCullDistance)) {
             final MobOverlayBox box = MOB_OVERLAY_SCAN.createBox();
             final boolean needsNewCull = cull == null || isShortOfCullDistance
                     || cull.reachesPastCullDistance(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
@@ -124,16 +128,36 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
             final MobOverlayCull newCull = needsNewCull
                     ? MobOverlayCull.createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box)
                     : cull;
-            compileMobOverlayList(style, worldTicks, newCull, box, entity.worldObj);
+            compileMobOverlayList(look, worldTicks, newCull, box, entity.worldObj);
         }
 
-        beginMobOverlayDraw(style);
+        beginMobOverlayDraw(look.style());
         MOB_OVERLAY_LIST.draw((int) viewEntityX, (int) viewEntityY, (int) viewEntityZ);
     }
 
-    private static void compileMobOverlayList(MobOverlayStyle style, long worldTicks, MobOverlayCull cull,
+    private static MobOverlayLook readMobOverlayLook(Entity entity, double viewEntityY) {
+        final MobOverlayStyle style = MobOverlayStyle
+                .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
+        final int tint = (int) MathHelper
+                .clip(NEIClientConfig.getIntSetting("world.overlays.mobOverlayTint"), 0, MobOverlayLook.MAX_TINT);
+        final int outlineWidth = (int) MathHelper.clip(
+                NEIClientConfig.getIntSetting("world.overlays.mobOverlayOutlineWidth"),
+                MobOverlayLook.MIN_OUTLINE_WIDTH,
+                MobOverlayLook.MAX_OUTLINE_WIDTH);
+        // the camera height of `EntityRenderer.orientCamera()`
+        final double PLAYER_Y_OFFSET = 1.62;
+        final double eyeY = viewEntityY - (entity.yOffset - PLAYER_Y_OFFSET);
+        // the marks of a style without edge lines don't recompile when the eye moves up or down
+        final int minLineY = style.hasPass(MobOverlayStyle.Pass.LINES) ? (int) Math.floor(eyeY) + 1 : 0;
+        if (!mobOverlayLook.matches(style, tint, outlineWidth, minLineY)) {
+            mobOverlayLook = new MobOverlayLook(style, tint, outlineWidth, minLineY);
+        }
+        return mobOverlayLook;
+    }
+
+    private static void compileMobOverlayList(MobOverlayLook look, long worldTicks, MobOverlayCull cull,
             MobOverlayBox box, World world) {
-        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, box, style, worldTicks, cull);
+        MOB_OVERLAY_LIST.beginCompile(MOB_OVERLAY_SCAN, box, look, worldTicks, cull);
         for (int chunkX = MOB_OVERLAY_SCAN.getMinChunkX(); chunkX <= MOB_OVERLAY_SCAN.getMaxChunkX(); chunkX++) {
             for (int chunkZ = MOB_OVERLAY_SCAN.getMinChunkZ(); chunkZ <= MOB_OVERLAY_SCAN.getMaxChunkZ(); chunkZ++) {
                 final MobOverlayCull.ChunkCullStatus cullStatus = cull
@@ -141,16 +165,17 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 if (!MOB_OVERLAY_LIST.beginStaleChunk(MOB_OVERLAY_SCAN, chunkX, chunkZ, cullStatus)) continue;
 
                 final boolean hasChunkMarks = MobOverlayCull.isTerrainRendered(world, chunkX, chunkZ)
-                        && compileChunkFaces(style, cull, cullStatus, chunkX, chunkZ);
+                        && compileChunkFaces(look, cull, cullStatus, chunkX, chunkZ);
                 MOB_OVERLAY_LIST.endChunk(hasChunkMarks);
             }
         }
         MOB_OVERLAY_LIST.endCompile(MOB_OVERLAY_SCAN);
     }
 
-    private static boolean compileChunkFaces(MobOverlayStyle style, MobOverlayCull cull,
+    private static boolean compileChunkFaces(MobOverlayLook look, MobOverlayCull cull,
             MobOverlayCull.ChunkCullStatus cullStatus, int chunkX, int chunkZ) {
-        final float alpha = style.computeAlpha();
+        final MobOverlayStyle style = look.style();
+        final float alpha = style.computeAlpha(look);
         final Tessellator tessellator = Tessellator.instance;
         final int cornerX = chunkX << MobOverlayScan.CHUNK_SHIFT;
         final int cornerZ = chunkZ << MobOverlayScan.CHUNK_SHIFT;
@@ -165,8 +190,10 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         final int endBoxX = Math.min(cornerX + MobOverlayScan.CHUNK_WIDTH - minX, boxWidth);
         final int firstBoxZ = Math.max(cornerZ - minZ, 0);
         final int endBoxZ = Math.min(cornerZ + MobOverlayScan.CHUNK_WIDTH - minZ, boxWidth);
+        final MobOverlayStyle.Pass firstPass = style.passes[0];
         boolean hasMarks = false;
-        tessellator.startDrawing(style.glPrimitive);
+        MARKED_FACE.clearSavedMarks();
+        tessellator.startDrawing(firstPass.glPrimitive);
         for (int boxX = firstBoxX; boxX < endBoxX; boxX++) {
             for (int boxZ = firstBoxZ; boxZ < endBoxZ; boxZ++) {
                 MOB_OVERLAY_SCAN.copyColumn(boxX, boxZ, COLUMN_SPAWN_MARKS);
@@ -188,12 +215,27 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                         MARKED_FACE.setNeighborSpawnMode(0, 0, spawnMode);
                     }
                     MARKED_FACE.applyColor(style.palette, alpha);
-                    style.addVertices(MARKED_FACE);
+                    style.addVertices(MARKED_FACE, firstPass, look);
                     hasMarks = true;
+                    // the camera is above the top face of a mark below `minLineY()`, unless the mark is on a partial
+                    // block in the block of the eye. When the camera is above a face, the outline under an edge line
+                    // would be brighter than the rest of the outline
+                    if (minY + boxY >= look.minLineY()) MARKED_FACE.saveMark();
                 }
             }
         }
         tessellator.draw();
+        final int markCount = MARKED_FACE.getSavedMarkCount();
+        for (int passIndex = 1; passIndex < style.passes.length && markCount > 0; passIndex++) {
+            final MobOverlayStyle.Pass pass = style.passes[passIndex];
+            tessellator.startDrawing(pass.glPrimitive);
+            for (int mark = 0; mark < markCount; mark++) {
+                MARKED_FACE.loadSavedMark(mark);
+                MARKED_FACE.applyColor(style.palette, alpha);
+                style.addVertices(MARKED_FACE, pass, look);
+            }
+            tessellator.draw();
+        }
         return hasMarks;
     }
 
@@ -207,8 +249,10 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         }
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        // vanilla leaves the alpha test on, and the test discards a tint with an alpha of 0.1 or less
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
         GL11.glDisable(GL11.GL_LIGHTING);
-        GL11.glLineWidth(1.5F);
+        GL11.glLineWidth(style.computeLineWidth());
         // the outline of `MobOverlayStyle.CONNECTED` lies in the plane of the tint. When depth writes are on, the depth
         // test discards most of the outline
         GL11.glDepthMask(false);

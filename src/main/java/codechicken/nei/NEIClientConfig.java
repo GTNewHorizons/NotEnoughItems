@@ -57,6 +57,7 @@ import codechicken.nei.config.OptionToggleButtonBoubs;
 import codechicken.nei.config.OptionUtilities;
 import codechicken.nei.config.preset.GuiPresetList;
 import codechicken.nei.event.NEIConfigsLoadedEvent;
+import codechicken.nei.moboverlay.MobOverlayLook;
 import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.moboverlay.MobOverlayStyle;
 import codechicken.nei.recipe.HandlerInfo;
@@ -486,6 +487,19 @@ public class NEIClientConfig {
                                 + MobOverlayStyle.parseStyle(getTag().getValue()).formatName());
             }
         });
+
+        tag.getTag("world.overlays.mobOverlayTint")
+                .setComment("Alpha of the tint of the connected mob spawn overlay style, out of 255")
+                .getIntValue(MobOverlayLook.DEFAULT_TINT);
+        API.addOption(new OptionIntegerField("world.overlays.mobOverlayTint", 0, MobOverlayLook.MAX_TINT));
+        tag.getTag("world.overlays.mobOverlayOutlineWidth")
+                .setComment("Outline width of the connected mob spawn overlay style, in 64ths of a block")
+                .getIntValue(MobOverlayLook.DEFAULT_OUTLINE_WIDTH);
+        API.addOption(
+                new OptionIntegerField(
+                        "world.overlays.mobOverlayOutlineWidth",
+                        MobOverlayLook.MIN_OUTLINE_WIDTH,
+                        MobOverlayLook.MAX_OUTLINE_WIDTH));
 
         tag.getTag("world.overlays.mobOverlayRadius")
                 .setComment("Blocks scanned on each side of the player by the mob spawn overlay")

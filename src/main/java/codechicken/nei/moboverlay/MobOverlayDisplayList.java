@@ -30,7 +30,7 @@ public final class MobOverlayDisplayList {
     private boolean isCullChanged;
     private int compiledScanVersion;
     private int compiledChunkLoadVersion;
-    private MobOverlayStyle compiledStyle;
+    private MobOverlayLook compiledLook;
     private long compiledTicks;
     private int compilingChunkIndex;
 
@@ -44,10 +44,10 @@ public final class MobOverlayDisplayList {
         return compiledBox;
     }
 
-    public boolean isCompileDue(MobOverlayScan scan, MobOverlayStyle currentStyle, long worldTicks,
+    public boolean isCompileDue(MobOverlayScan scan, MobOverlayLook currentLook, long worldTicks,
             boolean isShortOfCullDistance) {
         final int MIN_COMPILE_TICKS = 5;
-        if (firstChunkListId == NO_LIST || compiledStyle != currentStyle) return true;
+        if (firstChunkListId == NO_LIST || !currentLook.equals(compiledLook)) return true;
         if (compiledChunkLoadVersion != scan.getChunkLoadVersion()) return true;
 
         final boolean hasCompileIntervalPassed = worldTicks - compiledTicks >= MIN_COMPILE_TICKS
@@ -55,15 +55,15 @@ public final class MobOverlayDisplayList {
         return (compiledScanVersion != scan.getVersion() || isShortOfCullDistance) && hasCompileIntervalPassed;
     }
 
-    public void beginCompile(MobOverlayScan scan, MobOverlayBox box, MobOverlayStyle newStyle, long worldTicks,
+    public void beginCompile(MobOverlayScan scan, MobOverlayBox box, MobOverlayLook newLook, long worldTicks,
             MobOverlayCull newCull) {
         if (boxWidthInChunks != scan.getBoxWidthInChunks()) resize(scan.getBoxWidthInChunks());
-        if (compiledStyle != newStyle) Arrays.fill(isCompiled, false);
+        if (!newLook.equals(compiledLook)) Arrays.fill(isCompiled, false);
         isCullChanged = newCull != compiledCull;
         compiledCull = newCull;
         compiledScanVersion = scan.getVersion();
         compiledChunkLoadVersion = scan.getChunkLoadVersion();
-        compiledStyle = newStyle;
+        compiledLook = newLook;
         compiledTicks = worldTicks;
         compiledBox = box;
     }
