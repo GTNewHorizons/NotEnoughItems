@@ -428,15 +428,16 @@ public class DefaultOverlayHandler implements IOverlayHandler {
                             istack.damagePerContainerCraft = (maxDamage - damage + damagePerContainerCraft - 1)
                                     / damagePerContainerCraft;
                         } else {
-                            final boolean isPausedItemDamageSound = StackInfo.isPausedItemDamageSound();
                             StackInfo.pauseItemDamageSound(true);
 
-                            final ItemStack containerItem = pstack.getItem().getContainerItem(pstack);
-                            if (containerItem != null) {
-                                istack.isContainerItem = pstack.getItem() == containerItem.getItem();
+                            try {
+                                final ItemStack containerItem = pstack.getItem().getContainerItem(pstack);
+                                if (containerItem != null) {
+                                    istack.isContainerItem = pstack.getItem() == containerItem.getItem();
+                                }
+                            } finally {
+                                StackInfo.pauseItemDamageSound(false);
                             }
-
-                            StackInfo.pauseItemDamageSound(isPausedItemDamageSound);
                         }
                     }
                 }
