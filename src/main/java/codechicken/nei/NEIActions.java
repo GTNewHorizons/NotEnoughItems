@@ -55,6 +55,7 @@ public class NEIActions {
         addAction("enchant", true);
         addAction("potion", true);
         addAction("autocraft");
+        addAction("autocraft-instant");
 
         canDisable.add("dawn");
         canDisable.add("noon");
