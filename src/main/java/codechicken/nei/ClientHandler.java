@@ -443,7 +443,6 @@ public class ClientHandler {
 
     @SubscribeEvent
     public void onChunkLoad(ChunkEvent.Load event) {
-        // the integrated server posts `ChunkEvent` on the server thread for the chunks of the server world
         if (event.world.isRemote) WorldOverlayRenderer.onChunkLoadOrUnload(event.getChunk());
     }
 
