@@ -47,7 +47,7 @@ public final class MobOverlayScan {
     private int verticalRadius;
     private int boxWidth;
     private int boxHeight;
-    // a ring buffer over the box
+    // ring buffers over the box
     private byte[] spawnMarks = new byte[0];
     private boolean[] isColumnDirty = new boolean[0];
     private boolean hasDirtyColumns;
@@ -57,7 +57,7 @@ public final class MobOverlayScan {
     private int nextRescanColumn;
     private int version;
     private int chunkLoadVersion;
-    private int widthInChunks;
+    private int boxWidthInChunks;
     private int[] chunkVersions = new int[0];
     private int lastChunkVersion;
     private boolean isBoxScanned;
@@ -75,7 +75,7 @@ public final class MobOverlayScan {
         boxHeight = 0;
         spawnMarks = new byte[0];
         isColumnDirty = new boolean[0];
-        widthInChunks = 0;
+        boxWidthInChunks = 0;
         chunkVersions = new int[0];
         isBoxScanned = false;
         scannedWorld = null;
@@ -144,8 +144,8 @@ public final class MobOverlayScan {
         return chunkLoadVersion;
     }
 
-    public int getWidthInChunks() {
-        return widthInChunks;
+    public int getBoxWidthInChunks() {
+        return boxWidthInChunks;
     }
 
     public int getBoxWidth() {
@@ -219,8 +219,8 @@ public final class MobOverlayScan {
         boxHeight = 2 * newVerticalRadius + 1;
         spawnMarks = new byte[boxWidth * boxWidth * boxHeight];
         isColumnDirty = new boolean[boxWidth * boxWidth];
-        widthInChunks = ((boxWidth - 1) >> CHUNK_SHIFT) + 2;
-        chunkVersions = new int[widthInChunks * widthInChunks];
+        boxWidthInChunks = ((boxWidth - 1) >> CHUNK_SHIFT) + 2;
+        chunkVersions = new int[boxWidthInChunks * boxWidthInChunks];
         isBoxScanned = false;
         nextRescanColumn = 0;
     }
@@ -374,7 +374,7 @@ public final class MobOverlayScan {
     }
 
     public int indexChunk(int chunkX, int chunkZ) {
-        return Math.floorMod(chunkX, widthInChunks) * widthInChunks + Math.floorMod(chunkZ, widthInChunks);
+        return Math.floorMod(chunkX, boxWidthInChunks) * boxWidthInChunks + Math.floorMod(chunkZ, boxWidthInChunks);
     }
 
     private int indexColumn(int x, int z) {

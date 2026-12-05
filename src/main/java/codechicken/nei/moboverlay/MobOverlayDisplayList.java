@@ -20,7 +20,7 @@ public final class MobOverlayDisplayList {
     private int overlayListId = NO_LIST;
     @Nullable
     private MobOverlayBox compiledBox;
-    private int widthInChunks;
+    private int boxWidthInChunks;
     private boolean[] isCompiled = new boolean[0];
     private boolean[] hasMarks = new boolean[0];
     private int[] compiledChunkVersions = new int[0];
@@ -57,7 +57,7 @@ public final class MobOverlayDisplayList {
 
     public void beginCompile(MobOverlayScan scan, MobOverlayBox box, MobOverlayStyle newStyle, long worldTicks,
             MobOverlayCull newCull) {
-        if (widthInChunks != scan.getWidthInChunks()) resize(scan.getWidthInChunks());
+        if (boxWidthInChunks != scan.getBoxWidthInChunks()) resize(scan.getBoxWidthInChunks());
         if (compiledStyle != newStyle) Arrays.fill(isCompiled, false);
         isCullChanged = newCull != compiledCull;
         compiledCull = newCull;
@@ -116,11 +116,11 @@ public final class MobOverlayDisplayList {
         GL11.glPopMatrix();
     }
 
-    private void resize(int newWidthInChunks) {
-        final int chunkCount = newWidthInChunks * newWidthInChunks;
+    private void resize(int newBoxWidthInChunks) {
+        final int chunkCount = newBoxWidthInChunks * newBoxWidthInChunks;
         delete();
 
-        widthInChunks = newWidthInChunks;
+        boxWidthInChunks = newBoxWidthInChunks;
         firstChunkListId = GLAllocation.generateDisplayLists(chunkCount + 1);
         overlayListId = firstChunkListId + chunkCount;
 
@@ -136,7 +136,7 @@ public final class MobOverlayDisplayList {
         GLAllocation.deleteDisplayLists(firstChunkListId);
         firstChunkListId = NO_LIST;
         overlayListId = NO_LIST;
-        widthInChunks = 0;
+        boxWidthInChunks = 0;
         Arrays.fill(isCompiled, false);
         compiledCull = null;
     }
