@@ -408,7 +408,6 @@ public class RecipeChainMath {
     }
 
     public RecipeChainMath refresh() {
-        final boolean isPausedItemDamageSound = StackInfo.isPausedItemDamageSound();
         StackInfo.pauseItemDamageSound(true);
 
         try {
@@ -449,7 +448,7 @@ public class RecipeChainMath {
                 }
             }
         } finally {
-            StackInfo.pauseItemDamageSound(isPausedItemDamageSound);
+            StackInfo.pauseItemDamageSound(false);
         }
 
         return this;
