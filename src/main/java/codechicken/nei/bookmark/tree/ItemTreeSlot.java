@@ -67,11 +67,9 @@ class ItemTreeSlot {
         boolean isContainerItem = false;
 
         if (stack.getItem().hasContainerItem(stack)) {
-            final boolean isPausedItemDamageSound = StackInfo.isPausedItemDamageSound();
+            StackInfo.pauseItemDamageSound(true);
 
             try {
-
-                StackInfo.pauseItemDamageSound(true);
 
                 final ItemStack containerItem = stack.getItem().getContainerItem(stack);
 
@@ -80,7 +78,7 @@ class ItemTreeSlot {
                 }
 
             } finally {
-                StackInfo.pauseItemDamageSound(isPausedItemDamageSound);
+                StackInfo.pauseItemDamageSound(false);
             }
         }
 
