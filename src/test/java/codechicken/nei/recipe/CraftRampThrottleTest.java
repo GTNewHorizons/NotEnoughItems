@@ -12,76 +12,107 @@ import codechicken.nei.recipe.Recipe.RecipeId;
 
 class CraftRampThrottleTest {
 
-    private static Tick rampToFloor(CraftRampThrottle throttle, RecipeId id) {
+    private final CraftRampThrottle throttle = new CraftRampThrottle();
+    private final RecipeId a = mock(RecipeId.class);
+    private final RecipeId b = mock(RecipeId.class);
+    private long now;
+
+    private Tick tick(RecipeId id) {
+        final Tick tick = this.throttle.next(id, this.now);
+        this.now += tick.delayMs;
+        return tick;
+    }
+
+    private Tick ramp(RecipeId id, int ticks) {
         Tick tick = null;
-        for (int i = 0; i < 100; i++) {
-            tick = throttle.next(id);
+        for (int i = 0; i < ticks; i++) {
+            tick = tick(id);
         }
         return tick;
     }
 
     @Test
-    @DisplayName("first craft of a recipe uses the start delay and is single")
-    void firstCraftUsesStartDelay() {
-        CraftRampThrottle throttle = new CraftRampThrottle();
-        RecipeId id = mock(RecipeId.class);
-
-        Tick tick = throttle.next(id);
-        assertEquals(CraftRampThrottle.START_DELAY_MS, tick.delayMs);
-        assertEquals(1, tick.crafts);
+    @DisplayName("first tick of a run waits a full tick")
+    void firstTickWaitsFullTick() {
+        assertEquals(CraftRampThrottle.TICK_MS, tick(this.a).delayMs);
     }
 
     @Test
-    @DisplayName("same recipe decays monotonically and clamps at floor")
-    void rampDecaysToFloor() {
-        CraftRampThrottle throttle = new CraftRampThrottle();
-        RecipeId id = mock(RecipeId.class);
+    @DisplayName("first craft comes on the second tick")
+    void firstCraftOnSecondTick() {
+        assertEquals(0, tick(this.a).crafts);
+        assertEquals(1, tick(this.a).crafts);
+    }
 
-        long prev = Long.MAX_VALUE;
-        for (int i = 0; i < 5; i++) {
-            long delay = throttle.next(id).delayMs;
-            assertTrue(delay <= prev, "delay should not increase while ramping");
-            assertTrue(delay >= CraftRampThrottle.FLOOR_DELAY_MS, "delay should not drop below floor");
-            prev = delay;
+    @Test
+    @DisplayName("no more than two crafts per tick during the first second")
+    void smoothStart() {
+        for (int i = 0; i < 10; i++) {
+            assertTrue(tick(this.a).crafts <= 2, "tick " + i);
+        }
+    }
+
+    @Test
+    @DisplayName("speed gain slows down near max rate")
+    void easesInNearMaxRate() {
+        final int[] perSecond = new int[9];
+        for (int s = 0; s < perSecond.length; s++) {
+            for (int i = 0; i < 10; i++) {
+                perSecond[s] += tick(this.a).crafts;
+            }
         }
 
-        assertEquals(CraftRampThrottle.FLOOR_DELAY_MS, rampToFloor(throttle, id).delayMs);
+        assertTrue(perSecond[4] - perSecond[3] > 10 * (perSecond[8] - perSecond[7]));
     }
 
     @Test
-    @DisplayName("at floor speed, crafts happen in bulk")
-    void bulkAtFloorSpeed() {
-        CraftRampThrottle throttle = new CraftRampThrottle();
-        RecipeId id = mock(RecipeId.class);
+    @DisplayName("rate is capped at max rate")
+    void rateCapped() {
+        final int crafts = ramp(this.a, 1000).crafts;
 
-        Tick tick = rampToFloor(throttle, id);
-        assertEquals(CraftRampThrottle.FLOOR_DELAY_MS, tick.delayMs);
-        assertEquals(CraftRampThrottle.BULK_CRAFTS, tick.crafts);
+        assertTrue(crafts >= 25 && crafts <= 26, "crafts " + crafts);
     }
 
     @Test
-    @DisplayName("crafts stay single while still ramping")
-    void singleWhileRamping() {
-        CraftRampThrottle throttle = new CraftRampThrottle();
-        RecipeId id = mock(RecipeId.class);
+    @DisplayName("a long pause yields at most max batch")
+    void batchCappedAfterLongPause() {
+        ramp(this.a, 100);
 
-        assertEquals(1, throttle.next(id).crafts);
-        assertEquals(1, throttle.next(id).crafts);
+        final Tick tick = this.throttle.next(this.a, this.now + 20_000);
+        assertEquals(0, tick.delayMs);
+        assertEquals(CraftRampThrottle.MAX_BATCH, tick.crafts);
     }
 
     @Test
-    @DisplayName("recipe change reduces momentum but does not fully reset")
-    void recipeChangeReducesMomentum() {
-        CraftRampThrottle throttle = new CraftRampThrottle();
-        RecipeId a = mock(RecipeId.class);
-        RecipeId b = mock(RecipeId.class);
+    @DisplayName("recipe change halves the rate")
+    void recipeChangeHalvesRate() {
+        ramp(this.a, 1000);
 
-        // Ramp A to full speed (floor).
-        assertEquals(CraftRampThrottle.FLOOR_DELAY_MS, rampToFloor(throttle, a).delayMs);
+        final int crafts = tick(this.b).crafts;
+        assertTrue(crafts >= 12 && crafts <= 14, "crafts " + crafts);
+    }
 
-        // Switching to B slows down, but keeps momentum: slower than floor, faster than a cold start.
-        long afterSwitch = throttle.next(b).delayMs;
-        assertTrue(afterSwitch > CraftRampThrottle.FLOOR_DELAY_MS, "switch should reduce momentum");
-        assertTrue(afterSwitch < CraftRampThrottle.START_DELAY_MS, "switch should not fully reset");
+    @Test
+    @DisplayName("delay counts from the previous tick start")
+    void delayFromPreviousTickStart() {
+        this.throttle.next(this.a, 0);
+
+        assertEquals(50, this.throttle.next(this.a, 150).delayMs);
+    }
+
+    @Test
+    @DisplayName("recipe change keeps counting the delay from the previous tick start")
+    void delayAfterRecipeChange() {
+        this.throttle.next(this.a, 0);
+
+        assertEquals(50, this.throttle.next(this.b, 150).delayMs);
+    }
+
+    @Test
+    @DisplayName("no delay after a tick that took longer than a tick")
+    void noDelayAfterLongTick() {
+        this.throttle.next(this.a, 0);
+
+        assertEquals(0, this.throttle.next(this.a, 20_000).delayMs);
     }
 }

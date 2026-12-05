@@ -13,6 +13,7 @@ import net.minecraft.item.ItemStack;
 import codechicken.nei.FastTransferManager;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemStackAmount;
+import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.NEIServerUtils;
 import codechicken.nei.RestartableTask;
@@ -35,7 +36,7 @@ public class AutoCraftingManager {
             final List<BookmarkItem> initialItems = prepareInitialItems(math, ItemStackAmount.of(guiContainer));
             boolean processed = false;
             boolean changed = false;
-            final CraftRampThrottle throttle = new CraftRampThrottle();
+            final CraftRampThrottle throttle = NEIClientConfig.instantAutocrafting() ? null : new CraftRampThrottle();
 
             StackInfo.pauseItemDamageSound(true);
 
@@ -57,19 +58,18 @@ public class AutoCraftingManager {
                                 long multiplier = entry.getValue();
 
                                 while (multiplier > 0 && !interrupted(guiContainer)) {
-                                    final CraftRampThrottle.Tick tick = throttle.next(entry.getKey());
+                                    final CraftRampThrottle.Tick tick = throttle == null ? CraftRampThrottle.INSTANT
+                                            : throttle.next(entry.getKey(), System.nanoTime() / 1_000_000L);
                                     sleepInterruptibly(tick.delayMs, guiContainer);
-                                    if (interrupted(guiContainer)) break;
 
-                                    boolean crafted = false;
-                                    for (int i = 0; i < tick.crafts && multiplier > 0
-                                            && !interrupted(guiContainer); i++) {
-                                        if (!handler.craft(guiContainer, 1)) break;
-                                        multiplier -= 1;
-                                        crafted = true;
+                                    if (tick.crafts == 0) continue;
+
+                                    if (interrupted(guiContainer)
+                                            || !handler.craft(guiContainer, (int) Math.min(tick.crafts, multiplier))) {
+                                        break;
                                     }
 
-                                    if (!crafted) break; // output couldn't be taken (e.g. inventory full)
+                                    multiplier -= tick.crafts;
                                 }
 
                                 craft = craft || multiplier != entry.getValue();

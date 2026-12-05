@@ -5,20 +5,23 @@ import java.util.Objects;
 import codechicken.nei.recipe.Recipe.RecipeId;
 
 /**
- * Per-craft delay ramp for auto-crafting. Crafting a recipe repeatedly speeds up (delay decays geometrically toward a
- * floor). Momentum is global: switching to a different recipe reduces speed by a penalty but does not reset it, so
- * going back to a recipe resumes with most of its momentum. At floor (max) speed crafts are batched. Pure logic; does
- * not sleep.
+ * Speed ramp for auto-crafting. The craft rate (crafts per second) follows a logistic curve from {@link #START_RATE} to
+ * {@link #MAX_RATE}: it grows fast at first and eases in near the cap. Every tick crafts what the rate has accumulated
+ * since the previous tick, so the speed rises without steps. Momentum is kept across recipes within one run: switching
+ * recipe halves the rate. The delay counts from the previous tick start, so a craft call that already took a full tick
+ * (e.g. a machine) adds no pause. Pure logic; does not sleep.
  */
 public class CraftRampThrottle {
 
-    public static final long START_DELAY_MS = 300L; // delay before the 1st craft
-    public static final long FLOOR_DELAY_MS = 100L; // fastest allowed (cap)
-    public static final double DECAY = 0.88D; // per-craft speedup
-    public static final double SWITCH_PENALTY = 2.0D; // momentum lost on recipe change
-    public static final int BULK_CRAFTS = 4; // crafts per tick once maxed out
+    public static final long TICK_MS = 100L;
+    public static final double START_RATE = 8D;
+    public static final double GROWTH = 1D; // logistic growth rate, per second
+    public static final double MAX_RATE = 256D;
+    public static final int MAX_BATCH = 64;
 
-    /** Delay to wait before a craft, and how many crafts that tick covers. */
+    public static final Tick INSTANT = new Tick(0, MAX_BATCH);
+
+    /** Delay to wait before a tick, and how many crafts that tick covers (may be 0). */
     public static final class Tick {
 
         public final long delayMs;
@@ -31,19 +34,26 @@ public class CraftRampThrottle {
     }
 
     private RecipeId current;
-    private long delayMs = START_DELAY_MS;
+    private double rate = START_RATE;
+    private double accumulated;
+    private long lastTickAt;
 
-    /** Next tick for {@code id}: decays on repeat, slows (but keeps momentum) on a recipe change. */
-    public Tick next(RecipeId id) {
-        if (!Objects.equals(id, this.current)) {
-            if (this.current != null) {
-                this.delayMs = Math.min(START_DELAY_MS, Math.round(this.delayMs * SWITCH_PENALTY));
-            }
-            this.current = id;
+    public Tick next(RecipeId id, long nowMs) {
+        final boolean first = this.current == null;
+        final long delay = first ? TICK_MS : Math.max(0, this.lastTickAt + TICK_MS - nowMs);
+        final double seconds = (first ? TICK_MS : nowMs + delay - this.lastTickAt) / 1000D;
+
+        if (!first && !Objects.equals(id, this.current)) {
+            this.rate = Math.max(START_RATE, this.rate / 2);
         }
 
-        final long delay = this.delayMs;
-        this.delayMs = Math.max(FLOOR_DELAY_MS, Math.round(delay * DECAY));
-        return new Tick(delay, delay <= FLOOR_DELAY_MS ? BULK_CRAFTS : 1);
+        this.current = id;
+        this.lastTickAt = nowMs + delay;
+        this.accumulated += this.rate * seconds;
+        this.rate = MAX_RATE / (1 + (MAX_RATE / this.rate - 1) * Math.exp(-GROWTH * seconds));
+
+        final double whole = Math.floor(this.accumulated);
+        this.accumulated -= whole;
+        return new Tick(delay, (int) Math.min(MAX_BATCH, whole));
     }
 }
