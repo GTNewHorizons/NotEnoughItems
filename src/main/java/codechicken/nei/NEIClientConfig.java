@@ -488,8 +488,8 @@ public class NEIClientConfig {
             }
         });
 
-        tag.getTag("world.overlays.mobOverlayTint")
-                .setComment("Alpha of the tint of the connected mob spawn overlay style, out of 255")
+        tag.getTag("world.overlays.mobOverlayTint").setComment(
+                "Alpha of the tint of the connected mob spawn overlay style, out of 255. The alpha of the square style scales with the setting")
                 .getIntValue(MobOverlayLook.DEFAULT_TINT);
         API.addOption(new OptionIntegerField("world.overlays.mobOverlayTint", 0, MobOverlayLook.MAX_TINT));
         tag.getTag("world.overlays.mobOverlayOutlineWidth")

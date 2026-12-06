@@ -32,6 +32,10 @@ public record MobOverlayLook(MobOverlayStyle style, int tint, int outlineWidth, 
         return (float) tint / MAX_TINT;
     }
 
+    public float computeScaledAlpha(float defaultAlpha) {
+        return Math.min(1, defaultAlpha * tint / DEFAULT_TINT);
+    }
+
     public double computeOutlineWidthBlocks() {
         final double OUTLINE_WIDTH_UNITS_PER_BLOCK = 64;
         return outlineWidth / OUTLINE_WIDTH_UNITS_PER_BLOCK;

@@ -162,7 +162,7 @@ public enum MobOverlayStyle {
     public float computeAlpha(MobOverlayLook look) {
         return switch (this) {
             case CONNECTED -> look.computeTintAlpha();
-            case SQUARE -> MARK_ALPHA;
+            case SQUARE -> look.computeScaledAlpha(MARK_ALPHA);
             // the lines of X are opaque, and the alpha of PUFFERFISH comes from the PNG
             case X, PUFFERFISH -> 1.0F;
         };

@@ -28,6 +28,26 @@ class MobOverlayLookTest {
         assertEquals(1, lookWithTint(MobOverlayLook.MAX_TINT).computeTintAlpha());
     }
 
+    @Test
+    void scaledAlphaRisesWithTintFromTheDefaultAlpha() {
+        final Random random = new Random(SEED);
+        for (int i = 0; i < RANDOM_CASES; i++) {
+            final float defaultAlpha = i == 0 ? 1 : random.nextFloat();
+            final float FLOAT_TOLERANCE = 1e-6F;
+            assertEquals(
+                    defaultAlpha,
+                    lookWithTint(MobOverlayLook.DEFAULT_TINT).computeScaledAlpha(defaultAlpha),
+                    FLOAT_TOLERANCE);
+            assertEquals(0, lookWithTint(0).computeScaledAlpha(defaultAlpha));
+            float previousAlpha = 0;
+            for (int tint = 0; tint <= MobOverlayLook.MAX_TINT; tint++) {
+                final float alpha = lookWithTint(tint).computeScaledAlpha(defaultAlpha);
+                assertTrue(alpha >= previousAlpha && alpha <= 1, "tint " + tint + ", default alpha " + defaultAlpha);
+                previousAlpha = alpha;
+            }
+        }
+    }
+
     /** The west and east outline subcells of a face don't overlap, and the north and south subcells don't either. */
     @Test
     void outlineSubcellsLeaveTheCenterOfTheFace() {
