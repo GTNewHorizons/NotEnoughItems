@@ -39,30 +39,30 @@ public final class MobOverlayFace {
         return neighborMode != neighborModes[findNeighborIndex(0, 0)] && neighborMode != OUTSIDE_SCAN;
     }
 
-    public void addFullFace() {
-        addVertex(0, 0);
-        addVertex(0, 1);
-        addVertex(1, 1);
-        addVertex(1, 0);
+    public void addRectangle(double minX, double minZ, double maxX, double maxZ, TextureMapping textureMapping) {
+        addCorner(minX, minZ, textureMapping);
+        addCorner(minX, maxZ, textureMapping);
+        addCorner(maxX, maxZ, textureMapping);
+        addCorner(maxX, minZ, textureMapping);
     }
 
-    public void addTexturedFace() {
-        addTexturedVertex(0, 0);
-        addTexturedVertex(0, 1);
-        addTexturedVertex(1, 1);
-        addTexturedVertex(1, 0);
+    private void addCorner(double offsetX, double offsetZ, TextureMapping textureMapping) {
+        if (textureMapping == TextureMapping.WHOLE_FACE) {
+            Tessellator.instance.setTextureUV(offsetX, offsetZ);
+        }
+        addVertex(offsetX, offsetZ);
     }
 
     public void addVertex(double offsetX, double offsetZ) {
         Tessellator.instance.addVertex(x + offsetX, y, z + offsetZ);
     }
 
-    private void addTexturedVertex(double offsetX, double offsetZ) {
-        Tessellator.instance.setTextureUV(offsetX, offsetZ);
-        addVertex(offsetX, offsetZ);
-    }
-
     private static int findNeighborIndex(int offsetX, int offsetZ) {
         return (offsetX + 1) * NEIGHBORHOOD_SIZE + offsetZ + 1;
+    }
+
+    public enum TextureMapping {
+        NONE,
+        WHOLE_FACE
     }
 }

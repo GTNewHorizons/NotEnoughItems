@@ -31,6 +31,7 @@ public final class MobOverlayDisplayList {
     private int compiledScanVersion;
     private int compiledChunkLoadVersion;
     private MobOverlayStyle compiledStyle;
+    private boolean neededLoadedNeighborChunks;
     private long compiledTicks;
     private int compilingChunkIndex;
 
@@ -45,20 +46,24 @@ public final class MobOverlayDisplayList {
     }
 
     public boolean isCompileDue(MobOverlayScan scan, MobOverlayStyle currentStyle, long worldTicks,
-            boolean isShortOfCullDistance) {
+            boolean isCullStale) {
         final int MIN_COMPILE_TICKS = 5;
         if (firstChunkListId == NO_LIST || compiledStyle != currentStyle) return true;
         if (compiledChunkLoadVersion != scan.getChunkLoadVersion()) return true;
+        if (neededLoadedNeighborChunks != MobOverlayCull.needsLoadedNeighborChunks()) return true;
 
         final boolean hasCompileIntervalPassed = worldTicks - compiledTicks >= MIN_COMPILE_TICKS
                 || worldTicks < compiledTicks;
-        return (compiledScanVersion != scan.getVersion() || isShortOfCullDistance) && hasCompileIntervalPassed;
+        return (compiledScanVersion != scan.getVersion() || isCullStale) && hasCompileIntervalPassed;
     }
 
     public void beginCompile(MobOverlayScan scan, MobOverlayBox box, MobOverlayStyle newStyle, long worldTicks,
             MobOverlayCull newCull) {
         if (boxWidthInChunks != scan.getBoxWidthInChunks()) resize(scan.getBoxWidthInChunks());
-        if (compiledStyle != newStyle) Arrays.fill(isCompiled, false);
+        final boolean needsLoadedNeighborChunks = MobOverlayCull.needsLoadedNeighborChunks();
+        if (compiledStyle != newStyle || neededLoadedNeighborChunks != needsLoadedNeighborChunks)
+            Arrays.fill(isCompiled, false);
+        neededLoadedNeighborChunks = needsLoadedNeighborChunks;
         isCullChanged = newCull != compiledCull;
         compiledCull = newCull;
         compiledScanVersion = scan.getVersion();

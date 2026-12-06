@@ -97,6 +97,7 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
             MOB_OVERLAY_LIST.delete();
             return;
         }
+        if (MobOverlayCull.isOverlayHiddenByFog()) return;
 
         MOB_OVERLAY_SCAN.update(
                 entity,
@@ -106,22 +107,24 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                 .parseStyle(NEIClientConfig.getSetting("world.overlays.mobOverlayStyle").getValue());
         final long worldTicks = entity.worldObj.getTotalWorldTime();
         final double cullDistance = MobOverlayCull.readCullDistance();
+        final MobOverlayCull.CullShape cullShape = MobOverlayCull.readCullShape();
         final MobOverlayCull cull = MOB_OVERLAY_LIST.getCompiledCull();
-        final boolean isPastCullDistance = cull == null || cull.reachesPastCullDistance(
-                viewEntityX,
-                viewEntityY,
-                viewEntityZ,
-                cullDistance,
-                MOB_OVERLAY_LIST.getCompiledBox());
-        final boolean isShortOfCullDistance = !isPastCullDistance && cull.fallsShortOfCullDistance(cullDistance);
-        if (isPastCullDistance
-                || MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN, style, worldTicks, isShortOfCullDistance)) {
+        final boolean isCullStale = cull == null || cull.shape() != cullShape
+                || cull.reachesPastCullDistance(
+                        viewEntityX,
+                        viewEntityY,
+                        viewEntityZ,
+                        cullDistance,
+                        MOB_OVERLAY_LIST.getCompiledBox())
+                || cull.fallsShortOfCullDistance(cullDistance);
+        if (MOB_OVERLAY_LIST.isCompileDue(MOB_OVERLAY_SCAN, style, worldTicks, isCullStale)) {
             final MobOverlayBox box = MOB_OVERLAY_SCAN.createBox();
-            final boolean needsNewCull = cull == null || isShortOfCullDistance
+            final boolean needsNewCull = isCullStale
                     || cull.reachesPastCullDistance(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
             // Angelica measures the distance to terrain from the view entity's position
             final MobOverlayCull newCull = needsNewCull
-                    ? MobOverlayCull.createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box)
+                    ? MobOverlayCull
+                            .createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, cullShape, box)
                     : cull;
             compileMobOverlayList(style, worldTicks, newCull, box, entity.worldObj);
         }
@@ -207,6 +210,8 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glDisable(GL11.GL_LIGHTING);
+        // vanilla disables `GL_FOG` before `RenderWorldLastEvent`, and doesn't reset the terrain fog
+        if (!MobOverlayCull.isShaderPackInUse()) GL11.glEnable(GL11.GL_FOG);
         GL11.glLineWidth(1.5F);
         // the outline of `MobOverlayStyle.CONNECTED` lies in the plane of the tint. When depth writes are on, the depth
         // test discards most of the outline

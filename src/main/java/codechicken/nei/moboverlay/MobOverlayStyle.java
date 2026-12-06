@@ -8,6 +8,8 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
+import codechicken.nei.moboverlay.MobOverlayFace.TextureMapping;
+
 /** A style is the look of the marks on blocks where mobs can spawn. */
 public enum MobOverlayStyle {
 
@@ -28,7 +30,7 @@ public enum MobOverlayStyle {
 
         @Override
         public void addVertices(MobOverlayFace face) {
-            face.addFullFace();
+            face.addRectangle(0, 0, 1, 1, TextureMapping.NONE);
             face.applyColor(Palette.OVERLAY, MARK_ALPHA);
             for (int offsetX = -1; offsetX <= 1; offsetX++) {
                 for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
@@ -47,14 +49,11 @@ public enum MobOverlayStyle {
          * the face.
          */
         private void addSubcell(MobOverlayFace face, int offsetX, int offsetZ) {
-            final double west = computeSubcellStart(offsetX);
-            final double east = 1 - computeSubcellStart(-offsetX);
-            final double north = computeSubcellStart(offsetZ);
-            final double south = 1 - computeSubcellStart(-offsetZ);
-            face.addVertex(west, north);
-            face.addVertex(west, south);
-            face.addVertex(east, south);
-            face.addVertex(east, north);
+            final double minX = computeSubcellStart(offsetX);
+            final double maxX = 1 - computeSubcellStart(-offsetX);
+            final double minZ = computeSubcellStart(offsetZ);
+            final double maxZ = 1 - computeSubcellStart(-offsetZ);
+            face.addRectangle(minX, minZ, maxX, maxZ, TextureMapping.NONE);
         }
 
         private double computeSubcellStart(int offset) {
@@ -71,10 +70,12 @@ public enum MobOverlayStyle {
         public void addVertices(MobOverlayFace face) {
             final double CENTER = 0.5;
             final double HALF_SIDE = 7.0 / 64;
-            face.addVertex(CENTER - HALF_SIDE, CENTER - HALF_SIDE);
-            face.addVertex(CENTER - HALF_SIDE, CENTER + HALF_SIDE);
-            face.addVertex(CENTER + HALF_SIDE, CENTER + HALF_SIDE);
-            face.addVertex(CENTER + HALF_SIDE, CENTER - HALF_SIDE);
+            face.addRectangle(
+                    CENTER - HALF_SIDE,
+                    CENTER - HALF_SIDE,
+                    CENTER + HALF_SIDE,
+                    CENTER + HALF_SIDE,
+                    TextureMapping.NONE);
         }
     },
 
@@ -83,7 +84,7 @@ public enum MobOverlayStyle {
 
         @Override
         public void addVertices(MobOverlayFace face) {
-            face.addTexturedFace();
+            face.addRectangle(0, 0, 1, 1, TextureMapping.WHOLE_FACE);
         }
     };
 

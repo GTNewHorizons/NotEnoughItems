@@ -10,6 +10,8 @@ import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
+import codechicken.nei.moboverlay.MobOverlayCull.CullShape;
+
 /**
  * {@link MobOverlayCull#showsCell} is true only for a cell inside the cull distance.
  */
@@ -30,7 +32,6 @@ class MobOverlayCullTest {
             final MobOverlayCull cull = cullCase.createCull();
             final MobOverlayBox box = cullCase.box;
             for (int move = 0; move < 20; move++) {
-                // a move of up to 1.5 blocks along each axis is under the margin about a quarter of the time
                 final double MOVE_SPAN = 3;
                 final double viewEntityX = cullCase.viewEntityX + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() - 0.5) * MOVE_SPAN;
@@ -51,7 +52,7 @@ class MobOverlayCullTest {
                     if (!(isInBox && cull.showsCell(x, y, z))) continue;
 
                     checkedCells++;
-                    assertCellInsideCullDistance(x, y, z, viewEntityX, viewEntityY, viewEntityZ, cullCase.cullDistance);
+                    assertCellInsideCullDistance(cullCase, x, y, z, viewEntityX, viewEntityY, viewEntityZ);
                 }
             }
         }
@@ -65,11 +66,14 @@ class MobOverlayCullTest {
             final MobOverlayCull cull = cullCase.createCull();
             for (int move = 0; move < 20; move++) {
                 final double MAX_MOVE = 1 - 1e-9;
-                final double angle = random.nextDouble() * 2 * Math.PI;
-                final double horizontalMove = random.nextDouble() * MAX_MOVE;
-                final double viewEntityX = cullCase.viewEntityX + Math.cos(angle) * horizontalMove;
-                final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() * 2 - 1) * MAX_MOVE;
-                final double viewEntityZ = cullCase.viewEntityZ + Math.sin(angle) * horizontalMove;
+                final double moveX = random.nextDouble() * 2 - 1;
+                final double moveY = random.nextDouble() * 2 - 1;
+                final double moveZ = random.nextDouble() * 2 - 1;
+                final double moveScale = random.nextDouble() * MAX_MOVE
+                        / computeDistance(cullCase.shape, moveX, moveY, moveZ);
+                final double viewEntityX = cullCase.viewEntityX + moveX * moveScale;
+                final double viewEntityY = cullCase.viewEntityY + moveY * moveScale;
+                final double viewEntityZ = cullCase.viewEntityZ + moveZ * moveScale;
                 assertFalse(
                         cull.reachesPastCullDistance(
                                 viewEntityX,
@@ -91,6 +95,7 @@ class MobOverlayCullTest {
             final MobOverlayCull cull = cullCase.createCull();
             final MobOverlayBox box = cullCase.box;
             final double boxReach = computeBoxReach(
+                    cullCase.shape,
                     box,
                     cullCase.viewEntityX,
                     cullCase.viewEntityY,
@@ -130,6 +135,7 @@ class MobOverlayCullTest {
                 final double viewEntityY = cullCase.viewEntityY + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final double viewEntityZ = cullCase.viewEntityZ + (random.nextDouble() - 0.5) * MOVE_SPAN;
                 final boolean isCornerPastCullDistance = computeBoxReach(
+                        cullCase.shape,
                         cullCase.box,
                         viewEntityX,
                         viewEntityY,
@@ -199,38 +205,64 @@ class MobOverlayCullTest {
     void cellReachingRadiusIsOutside() {
         final double EPSILON = 1e-9;
         // the cell from (0, 0, 0) to (1, 1, 1) reaches 1 block above the center
-        assertFalse(new MobOverlayCull(0.5, 0, 0.5, 1).showsCell(0, 0, 0));
-        assertTrue(new MobOverlayCull(0.5, 0, 0.5, 1 + EPSILON).showsCell(0, 0, 0));
+        assertFalse(new MobOverlayCull(0.5, 0, 0.5, 1, CullShape.CYLINDER).showsCell(0, 0, 0));
+        assertTrue(new MobOverlayCull(0.5, 0, 0.5, 1 + EPSILON, CullShape.CYLINDER).showsCell(0, 0, 0));
         // the cell from (2, 0, 3) to (3, 1, 4) reaches 5 blocks from the center, horizontally
-        assertFalse(new MobOverlayCull(0, 0.5, 0, 5).showsCell(2, 0, 3));
-        assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON).showsCell(2, 0, 3));
+        assertFalse(new MobOverlayCull(0, 0.5, 0, 5, CullShape.CYLINDER).showsCell(2, 0, 3));
+        assertTrue(new MobOverlayCull(0, 0.5, 0, 5 + EPSILON, CullShape.CYLINDER).showsCell(2, 0, 3));
+        // the cell from (0, 1, 1) to (1, 2, 2) reaches 3 blocks from the center
+        assertFalse(new MobOverlayCull(0, 0, 0, 3, CullShape.SPHERE).showsCell(0, 1, 1));
+        assertTrue(new MobOverlayCull(0, 0, 0, 3 + EPSILON, CullShape.SPHERE).showsCell(0, 1, 1));
     }
 
-    private static void assertCellInsideCullDistance(int x, int y, int z, double viewEntityX, double viewEntityY,
-            double viewEntityZ, double cullDistance) {
+    @Test
+    void groundCellUnderBlindnessFromPillarIsInsideCylinderOnly() {
+        // fog end 5 under Blindness, and the eye of a player on a 2-block pillar
+        final double CULL_DISTANCE = 5.5;
+        final double EYE_HEIGHT = 3.62;
+        final MobOverlayBox box = new MobOverlayBox(-32, -16, -32, 33, 17, 33);
+        final MobOverlayCull sphere = MobOverlayCull
+                .createCullAround(0.5, EYE_HEIGHT, 0.5, CULL_DISTANCE, CullShape.SPHERE, box);
+        final MobOverlayCull cylinder = MobOverlayCull
+                .createCullAround(0.5, EYE_HEIGHT, 0.5, CULL_DISTANCE, CullShape.CYLINDER, box);
+        // the cell from (3, 0, 0) to (4, 1, 1) reaches 3.54 blocks horizontally, and down to the ground
+        assertFalse(sphere.showsCell(3, 0, 0));
+        assertTrue(cylinder.showsCell(3, 0, 0));
+    }
+
+    private static void assertCellInsideCullDistance(CullCase cullCase, int x, int y, int z, double viewEntityX,
+            double viewEntityY, double viewEntityZ) {
         for (int cornerX = x; cornerX <= x + 1; cornerX++) {
             for (int cornerY = y; cornerY <= y + 1; cornerY++) {
                 for (int cornerZ = z; cornerZ <= z + 1; cornerZ++) {
-                    final double horizontalDistance = Math.hypot(cornerX - viewEntityX, cornerZ - viewEntityZ);
-                    final String corner = cornerX + " " + cornerY + " " + cornerZ;
-                    assertTrue(horizontalDistance < cullDistance, corner);
-                    assertTrue(Math.abs(cornerY - viewEntityY) < cullDistance, corner);
+                    final double cornerDistance = computeDistance(
+                            cullCase.shape,
+                            cornerX - viewEntityX,
+                            cornerY - viewEntityY,
+                            cornerZ - viewEntityZ);
+                    assertTrue(cornerDistance < cullCase.cullDistance, cornerX + " " + cornerY + " " + cornerZ);
                 }
             }
         }
     }
 
-    private static double computeBoxReach(MobOverlayBox box, double x, double y, double z) {
+    private static double computeBoxReach(CullShape shape, MobOverlayBox box, double x, double y, double z) {
         double reach = 0;
         for (int cornerX : new int[] { box.minX(), box.maxX() }) {
             for (int cornerY : new int[] { box.minY(), box.maxY() }) {
                 for (int cornerZ : new int[] { box.minZ(), box.maxZ() }) {
-                    reach = Math.max(reach, Math.hypot(cornerX - x, cornerZ - z));
-                    reach = Math.max(reach, Math.abs(cornerY - y));
+                    reach = Math.max(reach, computeDistance(shape, cornerX - x, cornerY - y, cornerZ - z));
                 }
             }
         }
         return reach;
+    }
+
+    private static double computeDistance(CullShape shape, double offsetX, double offsetY, double offsetZ) {
+        return switch (shape) {
+            case SPHERE -> Math.sqrt(offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ);
+            case CYLINDER -> Math.max(Math.hypot(offsetX, offsetZ), Math.abs(offsetY));
+        };
     }
 
     private static void assertCullStatusMatchesCells(MobOverlayCull cull, MobOverlayCull.ChunkCullStatus cullStatus,
@@ -262,27 +294,30 @@ class MobOverlayCullTest {
         // - the cull distance under Blindness
         // - centers on block corners
         // - the smallest and the largest scan box
-        for (double cullDistance : new double[] { 0.5, 1, 1.5, 2, 4, 5.5, 16, 32, 192.5, 1024 }) {
-            for (int[] radii : new int[][] { { MobOverlayScan.MIN_RADIUS, MobOverlayScan.MIN_VERTICAL_RADIUS },
-                    { MobOverlayScan.MAX_RADIUS, MobOverlayScan.MAX_VERTICAL_RADIUS } }) {
-                cases.add(new CullCase(0, 0, 0, cullDistance, radii[0], radii[1], 0));
-                cases.add(new CullCase(0.5, 64.5, 0.5, cullDistance, radii[0], radii[1], 0));
-                cases.add(new CullCase(-0.999, 12.25, -16, cullDistance, radii[0], radii[1], 0));
+        for (CullShape shape : CullShape.values()) {
+            for (double cullDistance : new double[] { 0.5, 1, 1.5, 2, 4, 5.5, 16, 32, 192.5, 1024 }) {
+                for (int[] radii : new int[][] { { MobOverlayScan.MIN_RADIUS, MobOverlayScan.MIN_VERTICAL_RADIUS },
+                        { MobOverlayScan.MAX_RADIUS, MobOverlayScan.MAX_VERTICAL_RADIUS } }) {
+                    cases.add(new CullCase(0, 0, 0, cullDistance, shape, radii[0], radii[1], 0));
+                    cases.add(new CullCase(0.5, 64.5, 0.5, cullDistance, shape, radii[0], radii[1], 0));
+                    cases.add(new CullCase(-0.999, 12.25, -16, cullDistance, shape, radii[0], radii[1], 0));
+                }
             }
-        }
-        for (int i = 0; i < RANDOM_CASES; i++) {
-            final int MAX_BOX_OFFSET = 4;
-            cases.add(
-                    new CullCase(
-                            (random.nextDouble() - 0.5) * 2000,
-                            random.nextDouble() * 256,
-                            (random.nextDouble() - 0.5) * 2000,
-                            1.5 + random.nextDouble() * 200,
-                            MobOverlayScan.MIN_RADIUS
-                                    + random.nextInt(MobOverlayScan.MAX_RADIUS - MobOverlayScan.MIN_RADIUS + 1),
-                            MobOverlayScan.MIN_VERTICAL_RADIUS + random.nextInt(
-                                    MobOverlayScan.MAX_VERTICAL_RADIUS - MobOverlayScan.MIN_VERTICAL_RADIUS + 1),
-                            random.nextInt(2 * MAX_BOX_OFFSET + 1) - MAX_BOX_OFFSET));
+            for (int i = 0; i < RANDOM_CASES; i++) {
+                final int MAX_BOX_OFFSET = 4;
+                cases.add(
+                        new CullCase(
+                                (random.nextDouble() - 0.5) * 2000,
+                                random.nextDouble() * 256,
+                                (random.nextDouble() - 0.5) * 2000,
+                                1.5 + random.nextDouble() * 200,
+                                shape,
+                                MobOverlayScan.MIN_RADIUS
+                                        + random.nextInt(MobOverlayScan.MAX_RADIUS - MobOverlayScan.MIN_RADIUS + 1),
+                                MobOverlayScan.MIN_VERTICAL_RADIUS + random.nextInt(
+                                        MobOverlayScan.MAX_VERTICAL_RADIUS - MobOverlayScan.MIN_VERTICAL_RADIUS + 1),
+                                random.nextInt(2 * MAX_BOX_OFFSET + 1) - MAX_BOX_OFFSET));
+            }
         }
         return cases;
     }
@@ -293,15 +328,17 @@ class MobOverlayCullTest {
         private final double viewEntityY;
         private final double viewEntityZ;
         private final double cullDistance;
+        private final CullShape shape;
         private final MobOverlayBox box;
 
         /** The box has the shape of a {@link MobOverlayScan} box. */
-        private CullCase(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance, int radius,
-                int verticalRadius, int boxOffset) {
+        private CullCase(double viewEntityX, double viewEntityY, double viewEntityZ, double cullDistance,
+                CullShape shape, int radius, int verticalRadius, int boxOffset) {
             this.viewEntityX = viewEntityX;
             this.viewEntityY = viewEntityY;
             this.viewEntityZ = viewEntityZ;
             this.cullDistance = cullDistance;
+            this.shape = shape;
             final int minX = (int) Math.floor(viewEntityX) + boxOffset - radius;
             final int minY = (int) Math.floor(viewEntityY) - verticalRadius;
             final int minZ = (int) Math.floor(viewEntityZ) + boxOffset - radius;
@@ -315,7 +352,7 @@ class MobOverlayCullTest {
         }
 
         private MobOverlayCull createCull() {
-            return MobOverlayCull.createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, box);
+            return MobOverlayCull.createCullAround(viewEntityX, viewEntityY, viewEntityZ, cullDistance, shape, box);
         }
 
         @Override
@@ -327,6 +364,8 @@ class MobOverlayCullTest {
                     + viewEntityZ
                     + ", cull distance "
                     + cullDistance
+                    + ", "
+                    + shape
                     + ", "
                     + box;
         }
