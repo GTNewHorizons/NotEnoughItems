@@ -218,23 +218,23 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         GL11.glDepthMask(false);
     }
 
-    private static void loadNeighborSpawnModes(MobOverlayCull cull, int boxX, int boxY, int boxZ) {
+    private static void loadNeighborSpawnModes(MobOverlayCull cull, int markX, int markY, int markZ) {
         final int boxWidth = MOB_OVERLAY_SCAN.getBoxWidth();
         for (int offsetX = -1; offsetX <= 1; offsetX++) {
             for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                final int neighborBoxX = boxX + offsetX;
-                final int neighborBoxZ = boxZ + offsetZ;
-                final boolean isInScan = neighborBoxX >= 0 && neighborBoxX < boxWidth
-                        && neighborBoxZ >= 0
-                        && neighborBoxZ < boxWidth;
+                final int neighborMarkX = markX + offsetX;
+                final int neighborMarkZ = markZ + offsetZ;
+                final boolean isInScan = neighborMarkX >= 0 && neighborMarkX < boxWidth
+                        && neighborMarkZ >= 0
+                        && neighborMarkZ < boxWidth;
                 // the outline of a cell depends on the spawn mode of each neighbor, so a neighbor past the cull is
                 // `OUTSIDE_SCAN`
                 final boolean isNeighborShown = isInScan && cull.showsCell(
-                        MOB_OVERLAY_SCAN.getMinX() + neighborBoxX,
-                        MOB_OVERLAY_SCAN.getMinY() + boxY,
-                        MOB_OVERLAY_SCAN.getMinZ() + neighborBoxZ);
+                        MOB_OVERLAY_SCAN.getMinX() + neighborMarkX,
+                        MOB_OVERLAY_SCAN.getMinY() + markY,
+                        MOB_OVERLAY_SCAN.getMinZ() + neighborMarkZ);
                 final byte neighborSpawnMode = isNeighborShown
-                        ? MOB_OVERLAY_SCAN.readSpawnMode(neighborBoxX, boxY, neighborBoxZ)
+                        ? MOB_OVERLAY_SCAN.readSpawnMode(neighborMarkX, markY, neighborMarkZ)
                         : MobOverlayFace.OUTSIDE_SCAN;
                 MARKED_FACE.setNeighborSpawnMode(offsetX, offsetZ, neighborSpawnMode);
             }
