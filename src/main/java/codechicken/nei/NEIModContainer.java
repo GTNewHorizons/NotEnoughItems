@@ -44,6 +44,7 @@ public class NEIModContainer extends DummyModContainer {
     private static boolean gregTech5Loaded;
     private static boolean gtnhLibLoaded;
     private static boolean cubicChunksLoaded;
+    private static boolean angelicaLoaded;
 
     private static ASMDataTable asmDataTable;
 
@@ -74,6 +75,10 @@ public class NEIModContainer extends DummyModContainer {
         return cubicChunksLoaded;
     }
 
+    public static boolean isAngelicaLoaded() {
+        return angelicaLoaded;
+    }
+
     @Override
     public Set<ArtifactVersion> getRequirements() {
         Set<ArtifactVersion> deps = new HashSet<>();
@@ -102,6 +107,7 @@ public class NEIModContainer extends DummyModContainer {
         gregTech5Loaded = Loader.isModLoaded("gregtech") && !Loader.isModLoaded("gregapi_post");
         gtnhLibLoaded = Loader.isModLoaded("gtnhlib");
         cubicChunksLoaded = Loader.isModLoaded("cubicchunks");
+        angelicaLoaded = Loader.isModLoaded("angelica");
         ServerHandler.preInit();
         if (CommonUtils.isClient()) ClientHandler.preInit();
         asmDataTable = event.getAsmData();
