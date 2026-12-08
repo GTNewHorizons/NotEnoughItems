@@ -120,11 +120,11 @@ public class Recipe {
             return this.hasIngredientPlaceholder ? new ArrayList<>() : new ArrayList<>(this.ingredients);
         }
 
-        boolean hasResultAndIngredients() {
+        public boolean hasResultAndIngredients() {
             return this.result != null && !this.ingredients.isEmpty();
         }
 
-        boolean matchesRecipe(IRecipeHandler handler, int recipeIndex) {
+        public boolean matchesRecipe(IRecipeHandler handler, int recipeIndex) {
             final List<PositionedStack> stacks = handler.getIngredientStacks(recipeIndex);
             final boolean hasPlaceholder = this.hasResultPlaceholder || this.hasIngredientPlaceholder;
 
