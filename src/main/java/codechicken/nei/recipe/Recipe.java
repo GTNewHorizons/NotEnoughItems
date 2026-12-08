@@ -25,6 +25,7 @@ import codechicken.nei.NEIClientUtils;
 import codechicken.nei.NEIServerUtils;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.api.ItemInfo;
+import codechicken.nei.item.ItemRecipePlaceholder;
 import codechicken.nei.util.NBTJson;
 
 public class Recipe {
@@ -38,11 +39,16 @@ public class Recipe {
         private final String handlerName;
         private final List<ItemStack> ingredients;
         private final ItemStack result;
+        private final boolean hasResultPlaceholder;
+        private final boolean hasIngredientPlaceholder;
 
         protected RecipeId(ItemStack result, String handlerName, List<ItemStack> ingredients) {
             this.result = result != null ? StackInfo.withAmount(result, 0) : null;
             this.handlerName = handlerName;
             this.ingredients = ingredients;
+            this.hasResultPlaceholder = result != null && result.getItem() instanceof ItemRecipePlaceholder;
+            this.hasIngredientPlaceholder = ingredients.size() == 1
+                    && ingredients.get(0).getItem() instanceof ItemRecipePlaceholder;
 
             if (!isShapedRecipe()) {
                 // sort to ignore ingredients position in shapeless recipes
@@ -66,11 +72,20 @@ public class Recipe {
 
         public static RecipeId of(IRecipeHandler handler, int recipeIndex, List<PositionedStack> ingredients) {
             final String handlerName = GuiRecipeTab.getHandlerInfo(handler).getHandlerName();
-            final PositionedStack result = getMainResult(
-                    handler.getResultStacks(recipeIndex),
-                    pStack -> pStack.items[0]);
+            final List<RecipeIngredient> recipeIngredients = new ArrayList<>();
+            final List<RecipeIngredient> results = new ArrayList<>();
 
-            return new RecipeId(extractItem(result), handlerName, extractIngredients(ingredients));
+            // RecipeIngredient.of() drops hidden items, and a placeholder id from the raw stacks would differ from the
+            // id of the same recipe in a bookmark
+            for (PositionedStack positionedStack : ingredients) {
+                recipeIngredients.add(RecipeIngredient.of(positionedStack));
+            }
+
+            for (PositionedStack positionedStack : handler.getResultStacks(recipeIndex)) {
+                results.add(RecipeIngredient.of(positionedStack));
+            }
+
+            return new Recipe(handlerName, recipeIngredients, results).getRecipeId();
         }
 
         public static RecipeId of(JsonObject json) {
@@ -98,11 +113,24 @@ public class Recipe {
         }
 
         public ItemStack getResult() {
-            return this.result;
+            return this.hasResultPlaceholder ? null : this.result;
         }
 
         public List<ItemStack> getIngredients() {
-            return new ArrayList<>(this.ingredients);
+            return this.hasIngredientPlaceholder ? new ArrayList<>() : new ArrayList<>(this.ingredients);
+        }
+
+        public boolean hasResultAndIngredients() {
+            return this.result != null && !this.ingredients.isEmpty();
+        }
+
+        public boolean matchesRecipe(IRecipeHandler handler, int recipeIndex) {
+            final List<PositionedStack> stacks = handler.getIngredientStacks(recipeIndex);
+            final boolean hasPlaceholder = this.hasResultPlaceholder || this.hasIngredientPlaceholder;
+
+            // equalsIngredients() alone matches the first recipe with the same ingredients, and recipes without
+            // ingredients or results differ only in the placeholder
+            return equalsIngredients(stacks) && (!hasPlaceholder || equals(of(handler, recipeIndex, stacks)));
         }
 
         protected static List<ItemStack> extractIngredients(Iterable<?> items) {
@@ -141,6 +169,10 @@ public class Recipe {
         }
 
         public boolean equalsIngredients(List<PositionedStack> stacks) {
+
+            if (this.hasIngredientPlaceholder) {
+                return stacks.isEmpty();
+            }
 
             if (ingredients.size() != stacks.size()) {
                 return false;
@@ -239,7 +271,8 @@ public class Recipe {
 
         @Override
         public int hashCode() {
-            return Objects.hashCode(this.handlerName, this.ingredients.size());
+            final int ingredientCount = this.hasIngredientPlaceholder ? 0 : this.ingredients.size();
+            return Objects.hashCode(this.handlerName, ingredientCount);
         }
 
         @Override
@@ -254,11 +287,19 @@ public class Recipe {
                     return false;
                 }
 
+                // ids saved before ItemRecipePlaceholder have empty ingredients in place of the placeholder
+                if (this.hasIngredientPlaceholder != anRecipeId.hasIngredientPlaceholder
+                        && (this.ingredients.isEmpty() || anRecipeId.ingredients.isEmpty())) {
+                    return StackInfo.equalItemAndNBT(this.result, anRecipeId.result, true);
+                }
+
                 if (this.ingredients.size() != anRecipeId.ingredients.size()) {
                     return false;
                 }
 
-                if (isShapedRecipe() && this.result != null
+                final boolean comparesResult = isShapedRecipe() || this.hasResultPlaceholder
+                        || anRecipeId.hasResultPlaceholder;
+                if (comparesResult && this.result != null
                         && anRecipeId.result != null
                         && !StackInfo.equalItemAndNBT(this.result, anRecipeId.result, true)) {
                     return false;
@@ -514,7 +555,16 @@ public class Recipe {
     public RecipeId getRecipeId() {
 
         if (this.recipeId == null) {
-            this.recipeId = RecipeId.of(getResult(), this.handlerName, getIngredients());
+            final List<ItemStack> ingredients = RecipeId.extractIngredients(getIngredients());
+            ItemStack result = getResult();
+
+            if (result != null && ingredients.isEmpty()) {
+                ingredients.add(ItemRecipePlaceholder.createStack(RecipeId.extractIngredients(getResults())));
+            } else if (result == null && !ingredients.isEmpty()) {
+                result = ItemRecipePlaceholder.createStack(Collections.emptyList());
+            }
+
+            this.recipeId = new RecipeId(result, this.handlerName, ingredients);
         }
 
         return this.recipeId;

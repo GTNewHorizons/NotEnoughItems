@@ -103,7 +103,8 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
             RecipeId recipeId = (RecipeId) results[1];
             craftinghandlers = filterByHandlerName(craftinghandlers, recipeId.getHandlerName());
             serialCraftingHandlers = filterByHandlerName(serialCraftingHandlers, recipeId.getHandlerName());
-            recipeHandlerFunction = h -> h.getRecipeHandler("item", stack);
+            recipeHandlerFunction = stack != null ? h -> h.getRecipeHandler("item", stack)
+                    : GuiCraftingRecipe::buildAllRecipesHandler;
         } else {
             recipeHandlerFunction = h -> h.getRecipeHandler(outputId, results);
         }

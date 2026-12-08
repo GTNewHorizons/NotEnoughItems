@@ -31,15 +31,14 @@ public class RecipeHandlerRef {
 
     public static RecipeHandlerRef of(RecipeId recipeId) {
 
-        if (recipeId != null && recipeId.getResult() != null && !recipeId.getIngredients().isEmpty()) {
+        if (recipeId != null && recipeId.hasResultAndIngredients()) {
             return recipeRefCache.computeIfAbsent(recipeId, ri -> {
                 final List<ICraftingHandler> handlers = GuiCraftingRecipe
                         .getCraftingHandlers("recipeId", recipeId.getResult(), recipeId);
 
                 for (ICraftingHandler handler : handlers) {
-                    int recipeIndex = SearchRecipeHandler.findFirst(
-                            handler,
-                            index -> recipeId.equalsIngredients(handler.getIngredientStacks(index)));
+                    int recipeIndex = SearchRecipeHandler
+                            .findFirst(handler, index -> recipeId.matchesRecipe(handler, index));
 
                     if (recipeIndex >= 0) {
                         return new RecipeHandlerRef(handler, recipeIndex);
