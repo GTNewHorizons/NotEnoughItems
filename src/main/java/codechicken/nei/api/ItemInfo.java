@@ -64,6 +64,7 @@ import codechicken.nei.config.RegistryDumper;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.item.FluidDisplayRenderer;
 import codechicken.nei.item.ItemFluidDisplay;
+import codechicken.nei.item.ItemRecipePlaceholder;
 import codechicken.nei.recipe.BrewingRecipeHandler;
 import codechicken.nei.recipe.RecipeItemInputHandler;
 import codechicken.nei.search.IdentifierFilter;
@@ -142,6 +143,7 @@ public class ItemInfo {
 
     public static void load() {
         addVanillaBlockProperties();
+        API.hideItem(ItemStackMap.wildcard(ItemRecipePlaceholder.INSTANCE));
         addDefaultDropDowns();
         searchItems();
         parseModItems();

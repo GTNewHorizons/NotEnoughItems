@@ -568,11 +568,8 @@ public abstract class GuiRecipe<H extends IRecipeHandler> extends GuiContainer i
                 if (localHandlerInfo.getHandlerName().equals(this.recipeId.getHandlerName())) {
                     recipetype = j;
 
-                    if (!this.recipeId.getIngredients().isEmpty()) {
-                        recipeIndex = SearchRecipeHandler.findFirst(
-                                localHandler,
-                                ri -> this.recipeId.equalsIngredients(localHandler.getIngredientStacks(ri)));
-                    }
+                    recipeIndex = SearchRecipeHandler
+                            .findFirst(localHandler, ri -> this.recipeId.matchesRecipe(localHandler, ri));
 
                     break;
                 }

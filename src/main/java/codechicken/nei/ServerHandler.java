@@ -11,6 +11,7 @@ import net.minecraftforge.event.world.WorldEvent;
 import codechicken.core.CommonUtils;
 import codechicken.lib.packet.PacketCustom;
 import codechicken.nei.item.ItemFluidDisplay;
+import codechicken.nei.item.ItemRecipePlaceholder;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerChangedDimensionEvent;
@@ -35,6 +36,7 @@ public class ServerHandler {
 
     public static void preInit() {
         registerFluidDisplayItem();
+        GameRegistry.registerItem(ItemRecipePlaceholder.INSTANCE, "neiRecipePlaceholder");
     }
 
     private static void registerFluidDisplayItem() {
