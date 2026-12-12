@@ -750,6 +750,8 @@ public class LayoutManager implements IContainerInputHandler, IContainerTooltipH
     public static void updateWidgetVisiblities(GuiContainer gui, VisiblityData visiblity) {
         drawWidgets = new TreeSet<>(new WidgetZOrder(false));
         controlWidgets = new TreeSet<>(new WidgetZOrder(true));
+        itemPanel.setHidden();
+        bookmarkPanel.setHidden();
 
         if (!visiblity.showNEI) return;
 

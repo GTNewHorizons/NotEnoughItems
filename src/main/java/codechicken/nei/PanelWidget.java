@@ -29,6 +29,8 @@ public abstract class PanelWidget<T extends ItemsGrid<? extends ItemsGridSlot, ?
 
     protected T grid;
 
+    private boolean visible = false;
+
     private int headerPaddingLeft;
     private int headerPaddingRight;
 
@@ -155,7 +157,19 @@ public abstract class PanelWidget<T extends ItemsGrid<? extends ItemsGridSlot, ?
 
     protected abstract int resizeFooter(GuiContainer gui);
 
+    // layout() is skipped while NEI is hidden, so the flag alone can be stale
+    @Override
+    public boolean isVisible() {
+        return this.visible && !NEIClientConfig.isHidden();
+    }
+
+    public void setHidden() {
+        this.visible = false;
+    }
+
     public void setVisible() {
+        this.visible = true;
+
         if (this.grid.getPerPage() > 0 && !this.grid.isEmpty()) {
             LayoutManager.addWidget(pagePrev);
             LayoutManager.addWidget(pageNext);
