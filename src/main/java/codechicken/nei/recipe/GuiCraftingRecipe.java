@@ -103,7 +103,8 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
             RecipeId recipeId = (RecipeId) results[1];
             craftinghandlers = filterByHandlerName(craftinghandlers, recipeId.getHandlerName());
             serialCraftingHandlers = filterByHandlerName(serialCraftingHandlers, recipeId.getHandlerName());
-            recipeHandlerFunction = h -> h.getRecipeHandler("item", stack);
+            recipeHandlerFunction = stack != null ? h -> h.getRecipeHandler("item", stack)
+                    : h -> getUsageAsCraftingHandler(h, recipeId.getIngredients().get(0));
         } else {
             recipeHandlerFunction = h -> h.getRecipeHandler(outputId, results);
         }
@@ -124,6 +125,14 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
             return templateHandler.getAllRecipeHandler();
         }
         return handler.getRecipeHandler("all");
+    }
+
+    private static ICraftingHandler getUsageAsCraftingHandler(ICraftingHandler handler, ItemStack ingredient) {
+        if (handler instanceof IUsageHandler usageHandler
+                && usageHandler.getUsageHandler("item", ingredient) instanceof ICraftingHandler craftingHandler) {
+            return craftingHandler;
+        }
+        return null;
     }
 
     private static ArrayList<ICraftingHandler> filterByHandlerName(ArrayList<ICraftingHandler> craftinghandlers,

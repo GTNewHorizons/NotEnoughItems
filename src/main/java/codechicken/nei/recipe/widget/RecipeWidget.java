@@ -324,10 +324,6 @@ public class RecipeWidget extends Widget {
 
     private List<GuiRecipeButton> createButtons(int member) {
 
-        if (this.group.getOutputs(member).isEmpty()) {
-            return Collections.emptyList();
-        }
-
         final List<GuiRecipeButton> buttons = initButtons(
                 RecipeHandlerRef.of(this.handler, this.group.getRecipeIndex(member)));
         final List<GuiRecipeButton> unplaced = new ArrayList<>();
@@ -417,12 +413,14 @@ public class RecipeWidget extends Widget {
             guiContainer = overlay.getFirstScreen();
         }
 
-        if (this.handlerInfo.getShowOverlayButton()) {
-            buttons.add(new GuiOverlayButton(guiContainer, ref, 0, 0));
-        }
+        if (!ref.handler.getResultStacks(ref.recipeIndex).isEmpty()) {
+            if (this.handlerInfo.getShowOverlayButton()) {
+                buttons.add(new GuiOverlayButton(guiContainer, ref, 0, 0));
+            }
 
-        if (showFavoritesButton()) {
-            buttons.add(new GuiFavoriteButton(ref, 0, 0));
+            if (showFavoritesButton()) {
+                buttons.add(new GuiFavoriteButton(ref, 0, 0));
+            }
         }
 
         return buttons;
