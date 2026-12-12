@@ -357,6 +357,20 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
                         tess.addVertex(x2, y1, z1 + h);
                         tess.addVertex(x2, y2, z1 + h);
                     }
+
+                    tess.setColorRGBA_F(0, 0.5F, 0.9F, 1);
+                    int bandTop = (int) y2 + intOffsetY;
+                    for (int sectionY = ((int) y1 + intOffsetY + 15) & ~15; sectionY <= bandTop; sectionY += 16) {
+                        double ry = sectionY - intOffsetY;
+                        tess.addVertex(x1, ry, z1);
+                        tess.addVertex(x2, ry, z1);
+                        tess.addVertex(x1, ry, z2);
+                        tess.addVertex(x2, ry, z2);
+                        tess.addVertex(x1, ry, z1);
+                        tess.addVertex(x1, ry, z2);
+                        tess.addVertex(x2, ry, z1);
+                        tess.addVertex(x2, ry, z2);
+                    }
                 } else if (chunkOverlayMode == 3) {
                     int gx1;
                     int gz1;
