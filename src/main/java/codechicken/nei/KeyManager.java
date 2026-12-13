@@ -78,6 +78,10 @@ public class KeyManager {
         }
 
         final int keyCode = binding.getKeyCode();
+        if (keyCode == Keyboard.KEY_NONE) {
+            return false;
+        }
+
         if (currentEvent != NO_INPUT_EVENT) {
             return keyCode == currentEvent;
         }
