@@ -1139,6 +1139,10 @@ public class NEIClientConfig {
         return true;
     }
 
+    public static boolean instantAutocrafting() {
+        return hasSMPCounterpart && permissableActions.contains("autocraft-instant");
+    }
+
     public static boolean favoritesEnabled() {
         return getBooleanSetting("inventory.favorites.enabled");
     }
