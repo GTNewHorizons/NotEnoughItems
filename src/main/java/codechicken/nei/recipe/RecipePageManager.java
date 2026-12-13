@@ -326,7 +326,8 @@ public class RecipePageManager {
         for (Widget widget : page.widgets) {
             if (widget instanceof RecipeWidget recipeWidget) {
                 final int offsetX = (placeWidth - widget.w) / 2;
-                recipeWidget.setLocation(offsetX, shiftY, placeWidth - widget.w - offsetX);
+                recipeWidget.setLocation(offsetX, shiftY);
+                recipeWidget.setSpaceRight(placeWidth - widget.w - offsetX);
             }
             shiftY += widget.h + page.gap;
         }
