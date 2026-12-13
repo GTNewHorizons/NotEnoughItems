@@ -38,6 +38,10 @@ public class ItemCategories implements ItemFilter.ItemFilterProvider {
     private static final List<Category> categories = new CopyOnWriteArrayList<>();
 
     public static Category register(String id, String nameKey, ItemFilter filter, boolean hiddenByDefault) {
+        if (id.contains(",")) {
+            throw new IllegalArgumentException("Item category ID " + id + " contains a comma");
+        }
+
         for (Category category : categories) {
             if (category.id.equals(id)) {
                 throw new IllegalArgumentException("Duplicate item category ID " + id);
