@@ -23,16 +23,6 @@ public final class UIWidgetTexture {
             ColorUtils.buttonIconHover,
             ColorUtils.buttonIconActive,
             ColorUtils.buttonIconDisabled);
-    public static final ButtonSkin BUTTON_FAVORITE = BUTTON.withForeground(
-            ColorUtils.buttonIconFavoriteNormal,
-            ColorUtils.buttonIconFavoriteHover,
-            ColorUtils.buttonIconFavoriteActive,
-            ColorUtils.buttonIconFavoriteDisabled);
-    public static final ButtonSkin BUTTON_OVERLAY_ERROR = BUTTON.withForeground(
-            ColorUtils.buttonIconOverlayErrorNormal,
-            ColorUtils.buttonIconOverlayErrorHover,
-            ColorUtils.buttonIconOverlayErrorActive,
-            ColorUtils.buttonIconOverlayErrorDisabled);
 
     private static final int[] THUMB_INSET = new int[] { 1, 1, 1, 1 };
 

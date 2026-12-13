@@ -46,8 +46,8 @@ public final class ButtonSkin {
 
     public int foreground(boolean enabled, boolean active, boolean hovered) {
         if (!enabled) return this.foregroundDisabled.getColor();
-        if (active) return this.foregroundActive.getColor();
-        return hovered ? this.foregroundHover.getColor() : this.foregroundNormal.getColor();
+        if (hovered) return this.foregroundHover.getColor();
+        return active ? this.foregroundActive.getColor() : this.foregroundNormal.getColor();
     }
 
     public void draw(int x, int y, int w, int h, Drawable icon, boolean enabled, boolean active, boolean hovered) {

@@ -63,6 +63,7 @@ import codechicken.nei.recipe.HandlerInfo;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
+import codechicken.nei.recipe.RecipeSorting;
 import codechicken.nei.util.ItemUntranslator;
 import codechicken.obfuscator.ObfuscationRun;
 
@@ -254,6 +255,9 @@ public class NEIClientConfig {
         tag.getTag("inventory.guirecipe.jeiStyleRecipeCatalyst")
                 .setComment("JEI Style Recipe Catalysts (0 - none, 1 - grid, 2 - scroll)").getIntValue(1);
         API.addOption(new OptionCycled("inventory.guirecipe.jeiStyleRecipeCatalyst", 3, true));
+
+        tag.getTag("inventory.guirecipe.recipeOptions").setComment("Show recipe options panel").getBooleanValue(true);
+        API.addOption(new OptionToggleButton("inventory.guirecipe.recipeOptions", true));
 
         tag.getTag("inventory.guirecipe.cycledIngredientsTooltip").setComment("Show cycled ingredients tooltip")
                 .getBooleanValue(true);
@@ -1072,6 +1076,7 @@ public class NEIClientConfig {
             NEIController.load();
             BookmarkContainerInfo.load();
             InformationHandler.load();
+            RecipeSorting.load();
             mainNEIConfigLoaded = true;
 
             new Thread("NEI Plugin Loader") {
@@ -1200,6 +1205,10 @@ public class NEIClientConfig {
 
     public static int getJEIStyleRecipeCatalysts() {
         return getIntSetting("inventory.guirecipe.jeiStyleRecipeCatalyst");
+    }
+
+    public static boolean isRecipeOptionsEnabled() {
+        return getBooleanSetting("inventory.guirecipe.recipeOptions");
     }
 
     public static boolean ignorePotionOverlap() {

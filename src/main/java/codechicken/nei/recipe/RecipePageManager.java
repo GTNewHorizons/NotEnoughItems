@@ -42,6 +42,7 @@ public class RecipePageManager {
     private int searchVersion = -1;
     private int visibleHeight = -1;
     private int currentPageIndex = -1;
+    private int targetRecipeIndex = -1;
     private final List<RecipeWidget> recipeWidgets = new ArrayList<>();
     private final List<Page> pages = new ArrayList<>();
     private final ViewStates viewStates;
@@ -80,7 +81,11 @@ public class RecipePageManager {
 
         buildPages();
         buildSpreadGaps();
-        changePage(0);
+
+        // the recipe order can arrive after opening, so the target recipe is looked up again
+        if (this.targetRecipeIndex < 0 || !showRecipeIndex(this.targetRecipeIndex)) {
+            movePage(0);
+        }
 
         return true;
     }
@@ -260,6 +265,11 @@ public class RecipePageManager {
     }
 
     public void changePage(int delta) {
+        this.targetRecipeIndex = -1;
+        movePage(delta);
+    }
+
+    private void movePage(int delta) {
         final int numPages = getNumPages();
         final int page = numPages > 0 ? (numPages + Math.max(0, this.currentPageIndex) + delta) % numPages : 0;
 
@@ -272,11 +282,16 @@ public class RecipePageManager {
     }
 
     public boolean gotoRecipeIndex(int recipeIndex) {
+        this.targetRecipeIndex = recipeIndex;
+        return showRecipeIndex(recipeIndex);
+    }
+
+    private boolean showRecipeIndex(int recipeIndex) {
 
         for (int page = 0; page < this.pages.size(); page++) {
             for (Widget widget : this.pages.get(page).widgets) {
                 if (widget instanceof RecipeWidget recipeWidget && recipeWidget.containsRecipeIndex(recipeIndex)) {
-                    changePage(page - this.currentPageIndex);
+                    movePage(page - this.currentPageIndex);
                     return true;
                 }
             }

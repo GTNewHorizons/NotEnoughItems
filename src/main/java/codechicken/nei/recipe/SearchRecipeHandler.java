@@ -5,23 +5,34 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import codechicken.nei.ItemList;
 import codechicken.nei.api.IRecipeFilter;
+import codechicken.nei.filter.AllMultiRecipeFilter;
+import codechicken.nei.recipe.IRecipeSorter.Ranking;
 
 class SearchRecipeHandler<H extends IRecipeHandler> {
+
+    private static final long OPTIONS_WAIT_MILLIS = 50;
 
     public H original;
 
     private List<Integer> filteredRecipes;
 
+    private volatile List<Integer> optionRecipes;
     private volatile List<Integer> searchRecipes;
 
     private volatile int searchVersion;
+    private Future<Runnable> pendingOptions;
 
     public SearchRecipeHandler(H handler, IRecipeFilter filter) {
         this.original = handler;
@@ -64,14 +75,13 @@ class SearchRecipeHandler<H extends IRecipeHandler> {
         return -1;
     }
 
-    public List<Integer> getSearchResult(IRecipeFilter filter) {
+    public List<Integer> getSearchResult(List<Integer> base, IRecipeFilter filter) {
 
         if (this.filteredRecipes.isEmpty() || !this.searchingAvailable()) {
             return null;
         }
 
-        final List<Integer> positions = IntStream.range(0, this.filteredRecipes.size()).boxed()
-                .collect(Collectors.toList());
+        final List<Integer> positions = base != null ? base : allPositions();
 
         try {
             return ItemList.forkJoinPool.submit(
@@ -86,10 +96,69 @@ class SearchRecipeHandler<H extends IRecipeHandler> {
         return null;
     }
 
-    public void setSearchIndices(List<Integer> searchRecipes) {
-        if (Objects.equals(this.searchRecipes, searchRecipes)) return;
+    private List<Integer> allPositions() {
+        return IntStream.range(0, this.filteredRecipes.size()).boxed().collect(Collectors.toList());
+    }
+
+    public List<Integer> getOptionRecipes() {
+        return this.optionRecipes;
+    }
+
+    public void applyOptions(List<IRecipeFilter> filters, List<IRecipeSorter> sorters, Supplier<IRecipeFilter> search) {
+        final List<Ranking> rankings = RecipeSorting.getRankings(this.original, sorters);
+
+        if (this.pendingOptions != null) {
+            this.pendingOptions.cancel(false);
+        }
+
+        this.pendingOptions = RecipeSorting.submit(() -> {
+            final List<Integer> filtered = filters.isEmpty() ? null
+                    : getSearchResult(null, new AllMultiRecipeFilter(filters));
+            final List<IntUnaryOperator> computed = RecipeSorting.compute(rankings);
+
+            return () -> setOptionRecipes(filtered, rankings, computed, search.get());
+        });
+
+        try {
+            this.pendingOptions.get(OPTIONS_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException | ExecutionException | TimeoutException ignored) {}
+
+        updateOptions();
+    }
+
+    public void updateOptions() {
+        final Future<Runnable> pending = this.pendingOptions;
+
+        if (pending == null || !pending.isDone()) return;
+
+        this.pendingOptions = null;
+
+        try {
+            pending.get().run();
+        } catch (InterruptedException | ExecutionException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private synchronized void setOptionRecipes(List<Integer> filtered, List<Ranking> rankings,
+            List<IntUnaryOperator> computed, IRecipeFilter search) {
+        final List<Integer> positions = filtered != null ? filtered : allPositions();
+        final List<Integer> sorted = RecipeSorting.sort(positions, this.filteredRecipes::get, rankings, computed);
+
+        this.optionRecipes = sorted != positions || filtered != null ? sorted : null;
+        this.searchRecipes = search != null ? getSearchResult(this.optionRecipes, search) : null;
+        this.searchVersion++;
+    }
+
+    public synchronized void setSearchIndices(List<Integer> base, List<Integer> searchRecipes) {
+        if (base != this.optionRecipes || Objects.equals(this.searchRecipes, searchRecipes)) return;
         this.searchRecipes = searchRecipes;
         this.searchVersion++;
+    }
+
+    private List<Integer> getActiveRecipes() {
+        final List<Integer> search = this.searchRecipes;
+        return search != null ? search : this.optionRecipes;
     }
 
     public int getSearchVersion() {
@@ -97,15 +166,15 @@ class SearchRecipeHandler<H extends IRecipeHandler> {
     }
 
     public List<Integer> getFilteredRecipes() {
-        final List<Integer> search = this.searchRecipes;
+        final List<Integer> active = getActiveRecipes();
 
-        if (search == null) {
+        if (active == null) {
             return this.filteredRecipes;
         }
 
-        final List<Integer> resolved = new ArrayList<>(search.size());
+        final List<Integer> resolved = new ArrayList<>(active.size());
 
-        for (int idx : search) {
+        for (int idx : active) {
             resolved.add(this.filteredRecipes.get(idx));
         }
 
@@ -113,18 +182,18 @@ class SearchRecipeHandler<H extends IRecipeHandler> {
     }
 
     public int ref(int index) {
-        final List<Integer> search = this.searchRecipes;
+        final List<Integer> active = getActiveRecipes();
 
-        if (search != null) {
-            index = search.get(index);
+        if (active != null) {
+            index = active.get(index);
         }
 
         return this.filteredRecipes.get(index);
     }
 
     public int numRecipes() {
-        final List<Integer> search = this.searchRecipes;
-        return search != null ? search.size() : this.filteredRecipes.size();
+        final List<Integer> active = getActiveRecipes();
+        return active != null ? active.size() : this.filteredRecipes.size();
     }
 
 }
