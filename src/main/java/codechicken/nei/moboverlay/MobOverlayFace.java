@@ -7,9 +7,9 @@ public final class MobOverlayFace {
 
     public static final byte OUTSIDE_SCAN = -2;
 
-    private static final int NEIGHBOURHOOD_SIZE = 3;
+    private static final int NEIGHBORHOOD_SIZE = 3;
 
-    private final byte[] neighbourModes = new byte[NEIGHBOURHOOD_SIZE * NEIGHBOURHOOD_SIZE];
+    private final byte[] neighborModes = new byte[NEIGHBORHOOD_SIZE * NEIGHBORHOOD_SIZE];
     private double x;
     private double y;
     private double z;
@@ -21,67 +21,48 @@ public final class MobOverlayFace {
         this.z = z;
     }
 
-    public void setNeighbourMode(int offsetX, int offsetZ, byte spawnMode) {
-        neighbourModes[indexNeighbour(offsetX, offsetZ)] = spawnMode;
+    public void setNeighborSpawnMode(int offsetX, int offsetZ, byte spawnMode) {
+        neighborModes[findNeighborIndex(offsetX, offsetZ)] = spawnMode;
     }
 
-    public void applyColor(MobOverlayStyle.Colouring colouring, float alpha) {
-        final boolean isNightOnly = neighbourModes[indexNeighbour(0, 0)] == MobOverlayScan.NIGHT_ONLY;
-        final int rgb = switch (colouring) {
+    public void applyColor(MobOverlayStyle.Palette palette, float alpha) {
+        final boolean isNightOnly = neighborModes[findNeighborIndex(0, 0)] == MobOverlayScan.NIGHT_ONLY;
+        final int rgb = switch (palette) {
             case OVERLAY -> isNightOnly ? 0xFFFF00 : 0xFF0000;
             case STICKER -> isNightOnly ? 0xFFFFFF : 0xFF7373;
         };
         Tessellator.instance.setColorRGBA_I(rgb, Math.round(alpha * 255));
     }
 
-    public boolean isJoined(int offsetX, int offsetZ) {
-        final byte neighbourMode = neighbourModes[indexNeighbour(offsetX, offsetZ)];
-        // `MobOverlayStyle.CONNECTED` doesn't outline the edge of the scan
-        return neighbourMode == neighbourModes[indexNeighbour(0, 0)] || neighbourMode == OUTSIDE_SCAN;
+    public boolean isConnected(int offsetX, int offsetZ) {
+        final byte neighborMode = neighborModes[findNeighborIndex(offsetX, offsetZ)];
+        return neighborMode != neighborModes[findNeighborIndex(0, 0)] && neighborMode != OUTSIDE_SCAN;
     }
 
-    public void addFullFace() {
-        addVertex(0, 0);
-        addVertex(0, 1);
-        addVertex(1, 1);
-        addVertex(1, 0);
+    public void addRectangle(double minX, double minZ, double maxX, double maxZ, TextureMapping textureMapping) {
+        addCorner(minX, minZ, textureMapping);
+        addCorner(minX, maxZ, textureMapping);
+        addCorner(maxX, maxZ, textureMapping);
+        addCorner(maxX, minZ, textureMapping);
     }
 
-    /** Add one cell of a 3 x 3 grid over the face. The outer rows and columns of the grid are {@code width} wide. */
-    public void addCell(int offsetX, int offsetZ, double width) {
-        final double west = computeCellStart(offsetX, width);
-        final double east = 1 - computeCellStart(-offsetX, width);
-        final double north = computeCellStart(offsetZ, width);
-        final double south = 1 - computeCellStart(-offsetZ, width);
-        addVertex(west, north);
-        addVertex(west, south);
-        addVertex(east, south);
-        addVertex(east, north);
-    }
-
-    /** The texture is upright to a player facing north (-z). */
-    public void addTexturedFace() {
-        addTexturedVertex(0, 0);
-        addTexturedVertex(0, 1);
-        addTexturedVertex(1, 1);
-        addTexturedVertex(1, 0);
+    private void addCorner(double offsetX, double offsetZ, TextureMapping textureMapping) {
+        if (textureMapping == TextureMapping.WHOLE_FACE) {
+            Tessellator.instance.setTextureUV(offsetX, offsetZ);
+        }
+        addVertex(offsetX, offsetZ);
     }
 
     public void addVertex(double offsetX, double offsetZ) {
         Tessellator.instance.addVertex(x + offsetX, y, z + offsetZ);
     }
 
-    private void addTexturedVertex(double offsetX, double offsetZ) {
-        Tessellator.instance.setTextureUV(offsetX, offsetZ);
-        addVertex(offsetX, offsetZ);
+    private static int findNeighborIndex(int offsetX, int offsetZ) {
+        return (offsetX + 1) * NEIGHBORHOOD_SIZE + offsetZ + 1;
     }
 
-    private static int indexNeighbour(int offsetX, int offsetZ) {
-        return (offsetX + 1) * NEIGHBOURHOOD_SIZE + offsetZ + 1;
-    }
-
-    private static double computeCellStart(int offset, double width) {
-        if (offset < 0) return 0;
-        return offset == 0 ? width : 1 - width;
+    public enum TextureMapping {
+        NONE,
+        WHOLE_FACE
     }
 }
