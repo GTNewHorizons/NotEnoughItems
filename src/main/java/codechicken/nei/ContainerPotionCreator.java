@@ -60,7 +60,7 @@ public class ContainerPotionCreator extends ContainerExtended {
                     putStack(InventoryUtils.copyStack(held, 1));
                     player.inventory.setItemStack(null);
                 }
-            } else if (getHasStack()) player.inventory.setItemStack(getStack());
+            } else if (getHasStack()) player.inventory.setItemStack(getStack().copy());
 
             return null;
         }
