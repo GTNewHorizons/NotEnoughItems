@@ -61,7 +61,7 @@ public class GTFluidStackStringifyHandler implements IStackStringifyHandler {
             if (fluidStack != null) {
                 final NBTTagCompound nbTag = new NBTTagCompound();
                 nbTag.setString(FluidDisplayStackStringifyHandler.NBT_FLUID_NAME, fluidStack.getFluid().getName());
-                nbTag.setInteger("Count", saveStackSize ? fluidStack.amount : 144);
+                nbTag.setLong("Count", saveStackSize ? fluidStack.amount : 1L);
                 return nbTag;
             }
         }
