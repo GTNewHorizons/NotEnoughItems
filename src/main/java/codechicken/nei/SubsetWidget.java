@@ -161,7 +161,7 @@ public class SubsetWidget extends Button implements ItemFilterProvider {
         // 2 - enabled
         public int state = 2;
         public volatile int calculatedWidth = -1;
-        public final List<ItemStack> items;
+        public volatile List<ItemStack> items;
         public final List<SubsetTag> children = new ArrayList<>();
         protected final SubsetSlot slot = new SubsetSlot();
 
@@ -204,7 +204,7 @@ public class SubsetWidget extends Button implements ItemFilterProvider {
 
         public void clearCache() {
             this.state = 2;
-            this.items.clear();
+            this.items = new ArrayList<>();
             this.children.clear();
             this.calculatedWidth = -1;
         }
@@ -384,10 +384,8 @@ public class SubsetWidget extends Button implements ItemFilterProvider {
 
             for (SubsetTag tag : snapshot) {
                 if (tag.filter != null && matches(tag.path, searchText, pattern)) {
-                    synchronized (tag.items) {
-                        filteredItems.addAll(tag.items);
-                        filter.filters.add(tag.filter);
-                    }
+                    filteredItems.addAll(tag.items);
+                    filter.filters.add(tag.filter);
                 }
             }
 
@@ -663,8 +661,8 @@ public class SubsetWidget extends Button implements ItemFilterProvider {
                     tag.clearCache();
 
                     if (!(tag.filter instanceof NothingItemFilter)) {
-                        ItemList.items.stream().filter(tag.filter::matches)
-                                .collect(Collectors.toCollection(() -> tag.items));
+                        tag.items = ItemList.items.stream().filter(tag.filter::matches)
+                                .collect(Collectors.toCollection(ArrayList::new));
                     }
 
                 });
