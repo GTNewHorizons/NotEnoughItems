@@ -9,12 +9,14 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
@@ -303,6 +305,13 @@ public class FavoriteRecipes {
 
     public static boolean hasManual() {
         return manualFavorites.size() > 0;
+    }
+
+    public static List<RecipeId> findManualRecipeIds(Predicate<RecipeId> filter) {
+        if (NEIClientConfig.favoritesEnabled()) {
+            return manualFavorites.findRecipeIds(filter);
+        }
+        return Collections.emptyList();
     }
 
     public static boolean containsManual(ItemStack stack) {

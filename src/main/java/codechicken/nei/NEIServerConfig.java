@@ -109,6 +109,7 @@ public class NEIServerConfig {
         setDefaultFeature("item");
         setDefaultFeature("delete");
         setDefaultFeature("autocraft", "ALL");
+        setDefaultFeature("autocraft-instant", "CONSOLE");
         setDefaultFeature("notify-item", "CONSOLE, OP");
     }
 

@@ -34,13 +34,16 @@ public class Recipe {
         private static final String KEY_HANDLER_NAME = "handlerName";
         private static final String KEY_INGREDIENTS = "ingredients";
         private static final String KEY_RESULT = "result";
+        private static final String KEY_OUTPUTS = "outputs";
 
         private final String handlerName;
         private final List<ItemStack> ingredients;
         private final ItemStack result;
+        private final List<ItemStack> outputs;
 
-        protected RecipeId(ItemStack result, String handlerName, List<ItemStack> ingredients) {
+        protected RecipeId(ItemStack result, String handlerName, List<ItemStack> ingredients, List<ItemStack> outputs) {
             this.result = result != null ? StackInfo.withAmount(result, 0) : null;
+            this.outputs = outputs;
             this.handlerName = handlerName;
             this.ingredients = ingredients;
 
@@ -57,7 +60,11 @@ public class Recipe {
         }
 
         public static RecipeId of(Object result, String handlerName, Iterable<?> ingredients) {
-            return new RecipeId(extractItem(result), handlerName, extractIngredients(ingredients));
+            return new RecipeId(
+                    extractItem(result),
+                    handlerName,
+                    extractIngredients(ingredients),
+                    Collections.emptyList());
         }
 
         public static RecipeId of(IRecipeHandler handler, int recipeIndex) {
@@ -66,16 +73,23 @@ public class Recipe {
 
         public static RecipeId of(IRecipeHandler handler, int recipeIndex, List<PositionedStack> ingredients) {
             final String handlerName = GuiRecipeTab.getHandlerInfo(handler).getHandlerName();
-            final PositionedStack result = getMainResult(
-                    handler.getResultStacks(recipeIndex),
-                    pStack -> pStack.items[0]);
+            final List<PositionedStack> results = handler.getResultStacks(recipeIndex);
+            final PositionedStack result = getMainResult(results, pStack -> pStack.items[0]);
+            final List<ItemStack> extracted = extractIngredients(ingredients);
 
-            return new RecipeId(extractItem(result), handlerName, extractIngredients(ingredients));
+            return new RecipeId(
+                    extractItem(result),
+                    handlerName,
+                    extracted,
+                    extracted.isEmpty()
+                            ? extractOutputs(results.stream().map(RecipeIngredient::of).collect(Collectors.toList()))
+                            : Collections.emptyList());
         }
 
         public static RecipeId of(JsonObject json) {
             String handlerName = null;
             List<ItemStack> ingredients = new ArrayList<>();
+            List<ItemStack> outputs = new ArrayList<>();
             ItemStack result = null;
 
             if (json.get(KEY_HANDLER_NAME) != null) {
@@ -90,7 +104,11 @@ public class Recipe {
                 result = StackInfo.loadFromNBT((NBTTagCompound) NBTJson.toNbt(json.getAsJsonObject(KEY_RESULT)));
             }
 
-            return new RecipeId(result, handlerName, ingredients);
+            if (json.get(KEY_OUTPUTS) != null) {
+                outputs = convertJsonArrayToItems(json.getAsJsonArray(KEY_OUTPUTS));
+            }
+
+            return new RecipeId(result, handlerName, ingredients, outputs);
         }
 
         public String getHandlerName() {
@@ -119,6 +137,20 @@ public class Recipe {
             return list;
         }
 
+        protected static List<ItemStack> extractOutputs(Iterable<?> items) {
+            final List<ItemStack> list = new ArrayList<>();
+
+            for (Object item : items) {
+                final ItemStack stack = extractItem(item);
+
+                if (stack != null) {
+                    list.add(stack.copy());
+                }
+            }
+
+            return list;
+        }
+
         protected static ItemStack extractItem(Object item) {
 
             if (item instanceof PositionedStack positionedStack) {
@@ -138,6 +170,16 @@ public class Recipe {
             }
 
             return null;
+        }
+
+        public boolean matches(IRecipeHandler handler, int recipeIndex) {
+            final List<PositionedStack> stacks = handler.getIngredientStacks(recipeIndex);
+
+            if (this.ingredients.isEmpty()) {
+                return stacks.isEmpty() && equals(of(handler, recipeIndex, stacks));
+            }
+
+            return equalsIngredients(stacks);
         }
 
         public boolean equalsIngredients(List<PositionedStack> stacks) {
@@ -206,6 +248,10 @@ public class Recipe {
                 if (this.result != null) { // old format without result
                     json.add(KEY_RESULT, NBTJson.toJsonObject(StackInfo.itemStackToNBT(this.result)));
                 }
+
+                if (!this.outputs.isEmpty()) {
+                    json.add(KEY_OUTPUTS, convertItemsToJsonArray(this.outputs));
+                }
             }
 
             return json;
@@ -258,6 +304,12 @@ public class Recipe {
                     return false;
                 }
 
+                if (this.ingredients.isEmpty()) {
+                    return StackInfo.equalItemAndNBT(this.result, anRecipeId.result, true)
+                            && (this.outputs.isEmpty() || anRecipeId.outputs.isEmpty()
+                                    || equalStacksWithAmount(this.outputs, anRecipeId.outputs));
+                }
+
                 if (isShapedRecipe() && this.result != null
                         && anRecipeId.result != null
                         && !StackInfo.equalItemAndNBT(this.result, anRecipeId.result, true)) {
@@ -276,8 +328,32 @@ public class Recipe {
             return false;
         }
 
+        private static boolean equalStacksWithAmount(List<ItemStack> stacksA, List<ItemStack> stacksB) {
+
+            if (stacksA.size() != stacksB.size()) {
+                return false;
+            }
+
+            for (int idx = 0; idx < stacksA.size(); idx++) {
+                final ItemStack stackA = stacksA.get(idx);
+                final ItemStack stackB = stacksB.get(idx);
+
+                if (stackA.getItem() != stackB.getItem()) {
+                    return false;
+                }
+
+                final NBTTagCompound tagA = StackInfo.itemStackToNBT(stackA);
+
+                if (tagA == null || !tagA.equals(StackInfo.itemStackToNBT(stackB))) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public RecipeId copy() {
-            return new RecipeId(this.result, this.handlerName, this.ingredients);
+            return new RecipeId(this.result, this.handlerName, this.ingredients, this.outputs);
         }
 
     }
@@ -487,11 +563,11 @@ public class Recipe {
             stack = getMainResult(getResults(), RecipeIngredient::getItemStack).getItemStack();
         }
 
-        int stackSize = 0;
+        long stackSize = 0;
 
         for (RecipeIngredient result : this.results) {
             if (result.contains(stack)) {
-                stackSize += result.getAmount();
+                stackSize += StackInfo.getAmountLong(result.getItemStack());
             }
         }
 
@@ -514,7 +590,13 @@ public class Recipe {
     public RecipeId getRecipeId() {
 
         if (this.recipeId == null) {
-            this.recipeId = RecipeId.of(getResult(), this.handlerName, getIngredients());
+            final List<ItemStack> ingredients = RecipeId.extractIngredients(getIngredients());
+
+            this.recipeId = new RecipeId(
+                    RecipeId.extractItem(getResult()),
+                    this.handlerName,
+                    ingredients,
+                    ingredients.isEmpty() ? RecipeId.extractOutputs(getResults()) : Collections.emptyList());
         }
 
         return this.recipeId;

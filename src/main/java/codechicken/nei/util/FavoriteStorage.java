@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -149,6 +152,11 @@ public class FavoriteStorage {
 
     public boolean contains(ItemStack stack) {
         return getRecipeId(stack) != null;
+    }
+
+    public List<RecipeId> findRecipeIds(Predicate<RecipeId> filter) {
+        return Stream.concat(this.recipeIdToItemStack.keySet().stream(), this.recipeIdToItemHash.keySet().stream())
+                .filter(filter).collect(Collectors.toList());
     }
 
     public List<Map.Entry<NBTTagCompound, RecipeId>> getAllFavorites() {

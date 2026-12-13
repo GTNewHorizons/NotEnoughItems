@@ -13,6 +13,7 @@ import net.minecraft.item.ItemStack;
 import codechicken.nei.FastTransferManager;
 import codechicken.nei.ItemPanels;
 import codechicken.nei.ItemStackAmount;
+import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.NEIServerUtils;
 import codechicken.nei.RestartableTask;
@@ -32,9 +33,10 @@ public class AutoCraftingManager {
         public void execute() {
             final GuiContainer guiContainer = NEIClientUtils.getGuiContainer();
             final ItemStack[] layout = snapshotLayout(guiContainer);
-            final List<BookmarkItem> initialItems = prepareInitialItems(math, getInventoryItems(guiContainer));
+            final List<BookmarkItem> initialItems = prepareInitialItems(math, ItemStackAmount.of(guiContainer));
             boolean processed = false;
             boolean changed = false;
+            final CraftRampThrottle throttle = NEIClientConfig.instantAutocrafting() ? null : new CraftRampThrottle();
 
             StackInfo.pauseItemDamageSound(true);
 
@@ -43,7 +45,7 @@ public class AutoCraftingManager {
                     changed = false;
 
                     RecipeChainIterator iterator = new RecipeChainIterator(math, initialItems);
-                    iterator.updateInventory(getInventoryItems(guiContainer));
+                    iterator.updateInventory(ItemStackAmount.of(guiContainer));
 
                     while (iterator.hasNext() && !interrupted(guiContainer)) {
                         final Map<RecipeId, Long> recipes = iterator.next();
@@ -55,9 +57,19 @@ public class AutoCraftingManager {
                             if (handler != null && handler.canCraft(guiContainer)) {
                                 long multiplier = entry.getValue();
 
-                                while (multiplier > 0 && !interrupted(guiContainer)
-                                        && handler.craft(guiContainer, (int) Math.min(64, multiplier))) {
-                                    multiplier -= 64;
+                                while (multiplier > 0 && !interrupted(guiContainer)) {
+                                    final CraftRampThrottle.Tick tick = throttle == null ? CraftRampThrottle.INSTANT
+                                            : throttle.next(entry.getKey(), System.nanoTime() / 1_000_000L);
+                                    sleepInterruptibly(tick.delayMs, guiContainer);
+
+                                    if (tick.crafts == 0) continue;
+
+                                    if (interrupted(guiContainer)
+                                            || !handler.craft(guiContainer, (int) Math.min(tick.crafts, multiplier))) {
+                                        break;
+                                    }
+
+                                    multiplier -= tick.crafts;
                                 }
 
                                 craft = craft || multiplier != entry.getValue();
@@ -69,7 +81,7 @@ public class AutoCraftingManager {
                         if (craft) {
                             changed = true;
                             processed = true;
-                            iterator.updateInventory(getInventoryItems(guiContainer));
+                            iterator.updateInventory(ItemStackAmount.of(guiContainer));
                         }
                     }
 
@@ -98,6 +110,19 @@ public class AutoCraftingManager {
 
         private boolean interrupted(GuiContainer guiContainer) {
             return interrupted() || guiContainer != NEIClientUtils.getGuiContainer();
+        }
+
+        private void sleepInterruptibly(long delayMs, GuiContainer guiContainer) {
+            long remaining = delayMs;
+            while (remaining > 0 && !interrupted(guiContainer)) {
+                final long chunk = Math.min(20L, remaining);
+                try {
+                    Thread.sleep(chunk);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                remaining -= chunk;
+            }
         }
 
         private List<BookmarkItem> prepareInitialItems(RecipeChainMath math, ItemStackAmount inventory) {
@@ -136,18 +161,6 @@ public class AutoCraftingManager {
 
     public static boolean processing() {
         return AutoCraftingManager.math != null && !task.interrupted();
-    }
-
-    public static ItemStackAmount getInventoryItems(GuiContainer guiContainer) {
-        final ItemStackAmount inventory = new ItemStackAmount();
-
-        for (Slot slot : guiContainer.inventorySlots.inventorySlots) {
-            if (slot.getHasStack() && !(slot instanceof SlotCrafting) && slot.canTakeStack(guiContainer.mc.thePlayer)) {
-                inventory.add(slot.getStack());
-            }
-        }
-
-        return inventory;
     }
 
     private static ItemStack[] snapshotLayout(GuiContainer guiContainer) {

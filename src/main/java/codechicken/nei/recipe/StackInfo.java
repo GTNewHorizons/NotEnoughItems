@@ -38,7 +38,7 @@ public class StackInfo {
     private static final Map<String, HashMap<String, String[]>> guidfilters = new HashMap<>();
     private static final Map<Item, Map<StackMetaKey, String>> guidcache = new ConcurrentHashMap<>();
     private static final LRUCache<ItemStackKey, FluidStack> fluidcache = new LRUCache<>(200);
-    private static boolean isPausedItemDamageSound = false;
+    private static int itemDamageSoundPauses = 0;
 
     static {
         stackStringifyHandlers.add(new DefaultStackStringifyHandler());
@@ -106,16 +106,14 @@ public class StackInfo {
         return false;
     }
 
-    public static void pauseItemDamageSound(boolean pause) {
-        if (isPausedItemDamageSound != (isPausedItemDamageSound = pause)) {
+    public static synchronized void pauseItemDamageSound(boolean pause) {
+        itemDamageSoundPauses += pause ? 1 : -1;
+
+        if (itemDamageSoundPauses == (pause ? 1 : 0)) {
             for (IStackStringifyHandler handler : stackStringifyHandlers) {
                 handler.pauseItemDamageSound(pause);
             }
         }
-    }
-
-    public static boolean isPausedItemDamageSound() {
-        return isPausedItemDamageSound;
     }
 
     public static ItemStack withAmount(ItemStack stack, long customCount) {
@@ -125,9 +123,13 @@ public class StackInfo {
     }
 
     public static int getAmount(ItemStack stack) {
+        return (int) Math.min(getAmountLong(stack), Integer.MAX_VALUE);
+    }
+
+    public static long getAmountLong(ItemStack stack) {
         if (stack == null) return 0;
         final NBTTagCompound nbTag = StackInfo.itemStackToNBT(stack);
-        return nbTag != null ? nbTag.getInteger("Count") : 0;
+        return nbTag != null ? nbTag.getLong("Count") : 0;
     }
 
     public static boolean equalItemAndNBT(ItemStack stackA, ItemStack stackB, boolean useNBT) {

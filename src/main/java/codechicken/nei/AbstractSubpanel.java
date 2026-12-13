@@ -52,7 +52,7 @@ public abstract class AbstractSubpanel<T extends ItemsGrid<? extends ItemsGridSl
     }
 
     public ItemsGridSlot getSlotMouseOver(int mousex, int mousey) {
-        return this.grid.getSlotMouseOver(mousex, mousey);
+        return ItemPanels.itemPanel.isVisible() ? this.grid.getSlotMouseOver(mousex, mousey) : null;
     }
 
     protected void updateLinePadding() {

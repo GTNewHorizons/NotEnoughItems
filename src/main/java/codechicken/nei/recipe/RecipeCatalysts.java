@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import org.apache.commons.csv.CSVFormat;
@@ -73,7 +74,7 @@ public class RecipeCatalysts {
     public static void putRecipeCatalysts(String handlerID, CatalystInfoList catalystInfoList) {
         if (handlerID == null || handlerID.isEmpty()) return;
         catalystsAdderFromAPI.put(handlerID, catalystInfoList);
-        recipeCatalystMap.put(handlerID, convertToPositionedStackList(catalystInfoList));
+        recipeCatalystMap.put(handlerID, convertToPositionedStackList(handlerID, catalystInfoList));
         version++;
     }
 
@@ -179,7 +180,7 @@ public class RecipeCatalysts {
 
         recipeCatalystMap.clear();
         for (Map.Entry<String, CatalystInfoList> entry : calculatedCatalysts.entrySet()) {
-            recipeCatalystMap.put(entry.getKey(), convertToPositionedStackList(entry.getValue()));
+            recipeCatalystMap.put(entry.getKey(), convertToPositionedStackList(entry.getKey(), entry.getValue()));
         }
 
         version++;
@@ -268,10 +269,21 @@ public class RecipeCatalysts {
         }
     }
 
-    private static List<PositionedStack> convertToPositionedStackList(CatalystInfoList catalystInfoList) {
+    private static List<PositionedStack> convertToPositionedStackList(String handlerID,
+            CatalystInfoList catalystInfoList) {
         catalystInfoList.sort();
-        return catalystInfoList.stream().filter(catalyst -> catalyst.getStack() != null)
-                .map(catalyst -> new PositionedStack(catalyst.getStack(), 0, 0, false)).collect(Collectors.toList());
+        return catalystInfoList.stream().map(CatalystInfo::getStack).filter(stack -> isValidCatalyst(handlerID, stack))
+                .map(stack -> new PositionedStack(stack, 0, 0, false)).collect(Collectors.toList());
+    }
+
+    private static boolean isValidCatalyst(String handlerID, ItemStack stack) {
+        if (stack == null) return false;
+        if (!stack.getUnlocalizedName().isEmpty()) return true;
+
+        NEIClientConfig.logger.warn(
+                "Attempted to register invalid itemstack " + Item.itemRegistry.getNameForObject(
+                        stack.getItem()) + ":" + stack.getItemDamage() + " as catalyst for handler " + handlerID);
+        return false;
     }
 
     @Deprecated
