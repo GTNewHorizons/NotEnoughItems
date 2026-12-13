@@ -23,6 +23,8 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
     public static ArrayList<ICraftingHandler> serialCraftingHandlers = new ArrayList<>();
     private static Set<String> existingHandlers = new HashSet<>();
 
+    private final RecipeOutputMatcher outputMatcher;
+
     public static boolean openRecipeGui(String outputId, Object... results) {
         return createRecipeGui(outputId, true, results) != null;
     }
@@ -30,6 +32,7 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
     public static GuiRecipe<?> createRecipeGui(String outputId, boolean open, Object... results) {
         final Minecraft mc = NEIClientUtils.mc();
         final RecipeId recipeId;
+        RecipeOutputMatcher outputMatcher = null;
         List<ItemStack> pinnedIngredients = null;
 
         for (int i = 0; i < results.length; i++) {
@@ -39,7 +42,9 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
         }
 
         if ("item".equals(outputId)) {
-            recipeId = getRecipeId(mc.currentScreen, (ItemStack) results[0]);
+            ItemStack queryStack = (ItemStack) results[0];
+            recipeId = getRecipeId(mc.currentScreen, queryStack);
+            outputMatcher = RecipeOutputMatcher.forQuery(queryStack);
         } else if ("recipeId".equals(outputId)) {
             recipeId = (RecipeId) results[1];
 
@@ -55,7 +60,7 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
         final ArrayList<ICraftingHandler> handlers = getCraftingHandlers(outputId, results);
 
         if (!handlers.isEmpty()) {
-            final GuiCraftingRecipe gui = new GuiCraftingRecipe(handlers);
+            final GuiCraftingRecipe gui = new GuiCraftingRecipe(handlers, outputMatcher);
 
             if (open) {
 
@@ -133,12 +138,39 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
 
     public static RecipeId getRecipeId(GuiScreen gui, ItemStack stackover) {
         final HoveredRecipe hovered = HoveredRecipe.of(gui, stackover);
-        return hovered != null ? hovered.recipeId : null;
+        if (hovered == null) {
+            return null;
+        }
+        if (hovered.favorite) {
+            final RecipeOutputMatcher matcher = RecipeOutputMatcher.forQuery(stackover);
+            if (matcher != null && matcher.isFavoriteMismatch(hovered.recipeId.getResult())) {
+                return null;
+            }
+        }
+        return hovered.recipeId;
     }
 
-    private GuiCraftingRecipe(ArrayList<ICraftingHandler> handlers) {
+    private GuiCraftingRecipe(ArrayList<ICraftingHandler> handlers, RecipeOutputMatcher outputMatcher) {
         super(NEIClientUtils.mc().currentScreen);
         this.currenthandlers = handlers;
+        this.outputMatcher = outputMatcher;
+    }
+
+    @Override
+    protected List<IRecipeSorter> getRecipeSorters() {
+        final List<IRecipeSorter> baseSorters = super.getRecipeSorters();
+        if (this.outputMatcher == null) {
+            return baseSorters;
+        }
+        final List<IRecipeSorter> sorters = new ArrayList<>(baseSorters.size() + 1);
+        sorters.add(this.outputMatcher);
+        sorters.addAll(baseSorters);
+        return sorters;
+    }
+
+    @Override
+    protected int getDefaultRecipeType() {
+        return this.outputMatcher == null ? 0 : this.outputMatcher.findBestHandlerIndex(this.currenthandlers);
     }
 
     public static void registerRecipeHandler(ICraftingHandler handler) {
