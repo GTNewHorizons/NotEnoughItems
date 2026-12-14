@@ -2,8 +2,7 @@ package codechicken.nei.theme;
 
 import org.lwjgl.opengl.GL11;
 
-import com.gtnewhorizon.gtnhlib.color.ColorResource;
-
+import codechicken.nei.ColorUtils.ThemeColor;
 import codechicken.nei.drawable.Drawable;
 
 public final class ButtonSkin {
@@ -13,14 +12,13 @@ public final class ButtonSkin {
     private final Drawable active;
     private final Drawable disabled;
 
-    private final ColorResource foregroundNormal;
-    private final ColorResource foregroundHover;
-    private final ColorResource foregroundActive;
-    private final ColorResource foregroundDisabled;
+    private final ThemeColor foregroundNormal;
+    private final ThemeColor foregroundHover;
+    private final ThemeColor foregroundActive;
+    private final ThemeColor foregroundDisabled;
 
-    public ButtonSkin(Drawable normal, Drawable hover, Drawable active, Drawable disabled,
-            ColorResource foregroundNormal, ColorResource foregroundHover, ColorResource foregroundActive,
-            ColorResource foregroundDisabled) {
+    public ButtonSkin(Drawable normal, Drawable hover, Drawable active, Drawable disabled, ThemeColor foregroundNormal,
+            ThemeColor foregroundHover, ThemeColor foregroundActive, ThemeColor foregroundDisabled) {
 
         this.normal = normal;
         this.hover = hover;
@@ -33,8 +31,7 @@ public final class ButtonSkin {
         this.foregroundDisabled = foregroundDisabled;
     }
 
-    public ButtonSkin withForeground(ColorResource normal, ColorResource hover, ColorResource active,
-            ColorResource disabled) {
+    public ButtonSkin withForeground(ThemeColor normal, ThemeColor hover, ThemeColor active, ThemeColor disabled) {
         return new ButtonSkin(this.normal, this.hover, this.active, this.disabled, normal, hover, active, disabled);
     }
 
