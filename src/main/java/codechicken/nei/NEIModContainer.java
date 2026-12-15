@@ -45,6 +45,7 @@ public class NEIModContainer extends DummyModContainer {
     private static boolean gtnhLibLoaded;
     private static boolean cubicChunksLoaded;
     private static boolean angelicaLoaded;
+    private static boolean controllingLoaded;
 
     private static ASMDataTable asmDataTable;
 
@@ -79,6 +80,10 @@ public class NEIModContainer extends DummyModContainer {
         return angelicaLoaded;
     }
 
+    public static boolean isControllingLoaded() {
+        return controllingLoaded;
+    }
+
     @Override
     public Set<ArtifactVersion> getRequirements() {
         Set<ArtifactVersion> deps = new HashSet<>();
@@ -108,8 +113,12 @@ public class NEIModContainer extends DummyModContainer {
         gtnhLibLoaded = Loader.isModLoaded("gtnhlib");
         cubicChunksLoaded = Loader.isModLoaded("cubicchunks");
         angelicaLoaded = Loader.isModLoaded("angelica");
+        controllingLoaded = Loader.isModLoaded("controlling");
         ServerHandler.preInit();
-        if (CommonUtils.isClient()) ClientHandler.preInit();
+        if (CommonUtils.isClient()) {
+            ClientHandler.preInit();
+            KeyManager.applyControllingModifierPolicy();
+        }
         asmDataTable = event.getAsmData();
     }
 

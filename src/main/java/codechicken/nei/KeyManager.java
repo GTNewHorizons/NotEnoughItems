@@ -49,8 +49,26 @@ public class KeyManager {
                     NEIKeyboardUtils.unhash(defaultKey),
                     categoryFor(id));
             ClientRegistry.registerKeyBinding(binding);
+            if (!supportsControllingModifiers(id) && NEIModContainer.isControllingLoaded()) {
+                ControllingCompat.disableModifiers(binding);
+            }
             return binding;
         });
+    }
+
+    static void applyControllingModifierPolicy() {
+        if (!NEIModContainer.isControllingLoaded()) {
+            return;
+        }
+        for (Map.Entry<String, KeyBinding> entry : keyBindings.entrySet()) {
+            if (!supportsControllingModifiers(entry.getKey())) {
+                ControllingCompat.disableModifiers(entry.getValue());
+            }
+        }
+    }
+
+    private static boolean supportsControllingModifiers(String ident) {
+        return ident.startsWith("world.");
     }
 
     public static KeyBinding getKeyBinding(String ident) {
