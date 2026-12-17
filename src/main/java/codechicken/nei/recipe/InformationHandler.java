@@ -3,6 +3,7 @@ package codechicken.nei.recipe;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import net.minecraft.client.Minecraft;
@@ -25,8 +26,19 @@ public class InformationHandler extends TemplateRecipeHandler {
     private static final List<InformationPage> ITEM_INFO = new ArrayList<>();
 
     public static void addInformationPage(String filter, String description) {
-        if (filter.isEmpty() || description.isEmpty()) return;
-        ITEM_INFO.add(new InformationPage(filter, description));
+        if (description.isEmpty()) return;
+        addInformationPage(filter, () -> StatCollector.translateToLocal(description));
+    }
+
+    /**
+     * Adds a page whose text is built each time the page is opened.
+     */
+    public static void addInformationPage(String filter, Supplier<String> text) {
+        if (filter.isEmpty()) return;
+        // Plugins can load in parallel
+        synchronized (ITEM_INFO) {
+            ITEM_INFO.add(new InformationPage(filter, text));
+        }
     }
 
     public static void populateStacks(ItemStack stack) {
@@ -104,7 +116,7 @@ public class InformationHandler extends TemplateRecipeHandler {
 
         public CachedInfoPage(InformationPage page) {
             final FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-            final String info = StatCollector.translateToLocal(page.info).replace("\\n", "\n");
+            final String info = page.text.get().replace("\\n", "\n");
 
             this.lines = font.listFormattedStringToWidth(info, 156);
             this.stack = new PositionedStack(page.items, 75, 2);
@@ -128,12 +140,12 @@ public class InformationHandler extends TemplateRecipeHandler {
     private static class InformationPage {
 
         final List<ItemStack> items = new ArrayList<>();
-        final String info;
+        final Supplier<String> text;
         final ItemFilter filter;
 
-        public InformationPage(String filter, String info) {
+        public InformationPage(String filter, Supplier<String> text) {
             this.filter = ItemStackFilterParser.parse(filter.trim());
-            this.info = info;
+            this.text = text;
         }
 
         /**

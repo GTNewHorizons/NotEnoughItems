@@ -69,6 +69,15 @@ FMLInterModComms.sendMessage("NotEnoughItems", "addItemInfo", tag);
 * Each list entry is one page.
 * Pages will appear in NEI with buttons to scroll through them.
 
+#### Text Built When the Page Opens
+
+If your mod already depends on NEI, it can add a page from its `IConfigureNEI` plugin with `API.addInformationPage`. It takes a `Supplier<String>` instead of a translation key and calls it each time the page is opened, so the page can show things that can't be fixed at load, such as numbers formatted for the player's settings:
+```java
+API.addInformationPage(
+        "mymod:fluid_pipe",
+        () -> StatCollector.translateToLocalFormatted("mymod.info.fluid_pipe", NEIClientUtils.formatFluid(400)));
+```
+
 #### Item Matching
 
 All items that match `filter` will show your information page. See `config/NEI/collapsibleitems.cfg` for the full filter format.
