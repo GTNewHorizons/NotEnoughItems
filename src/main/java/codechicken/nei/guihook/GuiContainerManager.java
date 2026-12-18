@@ -653,6 +653,7 @@ public class GuiContainerManager {
     }
 
     public void renderToolTips(int mousex, int mousey) {
+        maxTooltipPage = 0;
         List<String> tooltip = new LinkedList<>();
         FontRenderer font = GuiDraw.fontRenderer;
 
@@ -906,7 +907,12 @@ public class GuiContainerManager {
     }
 
     public static boolean incrementTooltipPage() {
-        return tooltipPage != Math.min(tooltipPage++, maxTooltipPage);
+        if (maxTooltipPage <= 1) {
+            return false;
+        }
+
+        tooltipPage = (tooltipPage + 1) % maxTooltipPage;
+        return true;
     }
 
     public void renderSlotUnderlay(Slot slot) {
