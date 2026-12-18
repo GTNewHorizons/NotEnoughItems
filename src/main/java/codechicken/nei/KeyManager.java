@@ -13,6 +13,9 @@ import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.blamejared.controlling.api.ComboModifier;
+import com.blamejared.controlling.api.ControllingApi;
+
 import codechicken.nei.util.NEIKeyboardUtils;
 import codechicken.nei.util.NEIMouseUtils;
 import cpw.mods.fml.client.registry.ClientRegistry;
@@ -30,6 +33,7 @@ public class KeyManager {
     public static LinkedList<IKeyStateTracker> trackers = new LinkedList<>();
     private static final Map<String, KeyBinding> keyBindings = new HashMap<>();
     private static final Map<String, String> keyAliases = new HashMap<>();
+    private static final Map<KeyBinding, Integer> keyModifiers = new HashMap<>();
     private static volatile boolean pendingOptionsReload = false;
 
     private static final int NO_INPUT_EVENT = Integer.MIN_VALUE;
@@ -40,17 +44,58 @@ public class KeyManager {
         keyAliases.put("gui.recipe", "recipe.recipe");
         keyAliases.put("gui.usage", "recipe.usage");
         keyAliases.put("gui.hide_bookmarks", "bookmark.hide");
+        keyAliases.put("itemzoom.toggle", "itemzoom.switch");
     }
 
     public static KeyBinding registerKeyBinding(String ident, int defaultKey) {
         return keyBindings.computeIfAbsent(ident, id -> {
-            final KeyBinding binding = new KeyBinding(
-                    "nei.options.keys." + id,
-                    NEIKeyboardUtils.unhash(defaultKey),
-                    categoryFor(id));
+            final int keyCode = NEIKeyboardUtils.unhash(defaultKey);
+            final boolean combo = defaultKey != keyCode && NEIModContainer.isControllingLoaded();
+            final String description = "nei.options.keys." + id + (combo ? ".combo" : "");
+            final KeyBinding binding = new KeyBinding(description, keyCode, categoryFor(id));
             ClientRegistry.registerKeyBinding(binding);
+
+            if (combo) {
+                ControllingApi.setDefaultComboKeyBinding(binding, comboModifier(defaultKey));
+            } else if (defaultKey != keyCode) {
+                keyModifiers.put(binding, defaultKey - keyCode);
+            }
+
             return binding;
         });
+    }
+
+    private static ComboModifier comboModifier(int hash) {
+        if ((hash & NEIKeyboardUtils.CTRL_HASH) != 0) {
+            return ComboModifier.CONTROL;
+        }
+
+        return (hash & NEIKeyboardUtils.SHIFT_HASH) != 0 ? ComboModifier.SHIFT : ComboModifier.ALT;
+    }
+
+    private static int modifierMask(KeyBinding binding) {
+        if (!NEIModContainer.isControllingLoaded()) {
+            return keyModifiers.getOrDefault(binding, 0);
+        }
+
+        return switch (ControllingApi.getComboModifier(binding)) {
+            case CONTROL -> NEIKeyboardUtils.CTRL_HASH;
+            case SHIFT -> NEIKeyboardUtils.SHIFT_HASH;
+            case ALT -> NEIKeyboardUtils.ALT_HASH;
+            default -> 0;
+        };
+    }
+
+    public static KeyBinding registerBaseKeyBinding(String ident, int defaultKey) {
+        if (NEIKeyboardUtils.unhash(defaultKey) != defaultKey) {
+            throw new IllegalArgumentException("Base key binding " + ident + " cannot have a default modifier");
+        }
+
+        final KeyBinding binding = registerKeyBinding(ident, defaultKey);
+        if (NEIModContainer.isControllingLoaded()) {
+            ControllingApi.setModifiersDisabled(binding, true);
+        }
+        return binding;
     }
 
     public static KeyBinding getKeyBinding(String ident) {
@@ -82,6 +127,16 @@ public class KeyManager {
             return false;
         }
 
+        final int modifierMask = modifierMask(binding);
+        final int modifiersDown = modifiersDown();
+        if ((modifiersDown & modifierMask) != modifierMask) {
+            return false;
+        }
+
+        if (modifierMask == 0 && NEIModContainer.isControllingLoaded() && isShadowedByCombo(binding, modifiersDown)) {
+            return false;
+        }
+
         if (currentEvent != NO_INPUT_EVENT) {
             return keyCode == currentEvent;
         }
@@ -93,6 +148,23 @@ public class KeyManager {
 
         if (keyCode > Keyboard.KEY_NONE && keyCode < Keyboard.KEYBOARD_SIZE) {
             return Keyboard.isKeyDown(keyCode);
+        }
+
+        return false;
+    }
+
+    private static boolean isShadowedByCombo(KeyBinding binding, int modifiersDown) {
+        if (ControllingApi.areModifiersDisabled(binding) || NEIKeyboardUtils.isHashKey(binding.getKeyCode())) {
+            return false;
+        }
+
+        for (KeyBinding other : keyBindings.values()) {
+            if (other != binding && other.getKeyCode() == binding.getKeyCode()) {
+                final int otherMask = modifierMask(other);
+                if (otherMask != 0 && (modifiersDown & otherMask) == otherMask) {
+                    return true;
+                }
+            }
         }
 
         return false;
@@ -156,9 +228,13 @@ public class KeyManager {
             return true;
         }
 
-        return ((modifierMask & NEIKeyboardUtils.CTRL_HASH) != 0) == NEIClientUtils.controlKey()
-                && ((modifierMask & NEIKeyboardUtils.SHIFT_HASH) != 0) == NEIClientUtils.shiftKey()
-                && ((modifierMask & NEIKeyboardUtils.ALT_HASH) != 0) == NEIClientUtils.altKey();
+        return modifiersDown() == (modifierMask | modifierMask(getKeyBinding(ident)));
+    }
+
+    private static int modifiersDown() {
+        return (NEIClientUtils.controlKey() ? NEIKeyboardUtils.CTRL_HASH : 0)
+                | (NEIClientUtils.shiftKey() ? NEIKeyboardUtils.SHIFT_HASH : 0)
+                | (NEIClientUtils.altKey() ? NEIKeyboardUtils.ALT_HASH : 0);
     }
 
     public static String getKeyName(String ident) {
@@ -167,7 +243,12 @@ public class KeyManager {
 
     public static String getKeyName(String ident, int meta) {
         final int keyCode = getKeyCode(ident);
-        return keyCode == Keyboard.KEY_NONE ? null : NEIKeyboardUtils.getKeyName(keyCode, meta);
+
+        if (keyCode == Keyboard.KEY_NONE) {
+            return null;
+        }
+
+        return NEIKeyboardUtils.getKeyName(keyCode, meta | modifierMask(getKeyBinding(ident)));
     }
 
     public static String getKeyName(String ident, int meta, int mouseBind) {

@@ -932,8 +932,8 @@ public class NEIClientConfig {
         API.addKeyBind("gui.next", Keyboard.KEY_NEXT);
         API.addKeyBind("gui.hide", Keyboard.KEY_O);
         API.addKeyBind("gui.search", Keyboard.KEY_F);
-        API.addKeyBind("gui.overlay", Keyboard.KEY_S);
-        API.addKeyBind("gui.craft_items", Keyboard.KEY_C);
+        API.addBaseKeyBind("gui.overlay", Keyboard.KEY_S);
+        API.addBaseKeyBind("gui.craft_items", Keyboard.KEY_C);
         API.addKeyBind("gui.getprevioussearch", Keyboard.KEY_UP);
         API.addKeyBind("gui.getnextsearch", Keyboard.KEY_DOWN);
         API.addKeyBind("gui.next_tooltip", Keyboard.KEY_Z);
@@ -946,16 +946,16 @@ public class NEIClientConfig {
         API.addKeyBind("recipe.prev_recipe", Keyboard.KEY_LEFT);
         API.addKeyBind("recipe.next_recipe", Keyboard.KEY_RIGHT);
 
-        API.addKeyBind("bookmark.add", Keyboard.KEY_A);
-        API.addKeyBind("bookmark.favorite", Keyboard.KEY_F);
-        API.addKeyBind("bookmark.favorite_item", Keyboard.KEY_F);
-        API.addKeyBind("bookmark.remove_recipe", Keyboard.KEY_A);
-        API.addKeyBind("bookmark.pull_items", Keyboard.KEY_V);
-        API.addKeyBind("bookmark.chat_link", Keyboard.KEY_L);
-        API.addKeyBind("bookmark.open_crafting_tree", Keyboard.KEY_T);
+        API.addBaseKeyBind("bookmark.add", Keyboard.KEY_A);
+        API.addKeyBind("bookmark.favorite", Keyboard.KEY_F | NEIClientUtils.SHIFT_HASH);
+        API.addKeyBind("bookmark.favorite_item", Keyboard.KEY_F | NEIClientUtils.SHIFT_HASH);
+        API.addKeyBind("bookmark.remove_recipe", Keyboard.KEY_A | NEIClientUtils.SHIFT_HASH);
+        API.addBaseKeyBind("bookmark.pull_items", Keyboard.KEY_V);
+        API.addBaseKeyBind("bookmark.chat_link", Keyboard.KEY_L);
+        API.addBaseKeyBind("bookmark.open_crafting_tree", Keyboard.KEY_T);
         API.addKeyBind("bookmark.hide", Keyboard.KEY_B);
 
-        API.addKeyBind("itemzoom.toggle", Keyboard.KEY_Z);
+        API.addKeyBind("itemzoom.switch", Keyboard.KEY_H);
         API.addKeyBind("itemzoom.hold", 0);
         API.addKeyBind("itemzoom.zoom_in", 0);
         API.addKeyBind("itemzoom.zoom_out", 0);
@@ -971,9 +971,9 @@ public class NEIClientConfig {
         API.addKeyBind("world.heal", 0);
         API.addKeyBind("world.creative", 0);
 
-        API.addKeyBind("copy.name", Keyboard.KEY_C);
-        API.addKeyBind("copy.oredict", Keyboard.KEY_D);
-        API.addKeyBind("copy.identifier", Keyboard.KEY_X);
+        API.addKeyBind("copy.name", Keyboard.KEY_C | NEIClientUtils.CTRL_HASH);
+        API.addKeyBind("copy.oredict", Keyboard.KEY_D | NEIClientUtils.CTRL_HASH);
+        API.addKeyBind("copy.identifier", Keyboard.KEY_X | NEIClientUtils.CTRL_HASH);
     }
 
     public static OptionList getOptionList() {
