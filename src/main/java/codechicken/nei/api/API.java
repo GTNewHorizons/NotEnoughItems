@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import net.minecraft.block.Block;
@@ -45,6 +46,7 @@ import codechicken.nei.recipe.ICraftingHandler;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.IRecipeSorter;
 import codechicken.nei.recipe.IUsageHandler;
+import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeInfo;
 import codechicken.nei.recipe.RecipeOptionButton;
@@ -497,6 +499,15 @@ public class API {
 
     public static void addRecipeSorter(IRecipeSorter sorter) {
         RecipeSorting.register(sorter);
+    }
+
+    /**
+     * Adds an information page to every item matching {@code filter}, in the same format as the addItemInfo IMC
+     * message. The text is built each time the page is opened, so it can hold things that can't be fixed at load, such
+     * as numbers formatted for the player's settings. For a plain translated page, the IMC message is enough.
+     */
+    public static void addInformationPage(String filter, Supplier<String> text) {
+        InformationHandler.addInformationPage(filter, text);
     }
 
     public static void registerBookmarkContainerHandler(Class<? extends GuiContainer> gui,
