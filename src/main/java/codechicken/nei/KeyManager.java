@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -31,9 +32,9 @@ public class KeyManager {
     }
 
     public static LinkedList<IKeyStateTracker> trackers = new LinkedList<>();
-    private static final Map<String, KeyBinding> keyBindings = new HashMap<>();
+    private static final Map<String, KeyBinding> keyBindings = new ConcurrentHashMap<>();
     private static final Map<String, String> keyAliases = new HashMap<>();
-    private static final Map<KeyBinding, Integer> keyModifiers = new HashMap<>();
+    private static final Map<KeyBinding, Integer> keyModifiers = new ConcurrentHashMap<>();
     private static volatile boolean pendingOptionsReload = false;
 
     private static final int NO_INPUT_EVENT = Integer.MIN_VALUE;
