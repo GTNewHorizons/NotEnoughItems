@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import net.minecraft.block.Block;
@@ -45,6 +46,7 @@ import codechicken.nei.recipe.ICraftingHandler;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.IRecipeSorter;
 import codechicken.nei.recipe.IUsageHandler;
+import codechicken.nei.recipe.InformationHandler;
 import codechicken.nei.recipe.RecipeCatalysts;
 import codechicken.nei.recipe.RecipeInfo;
 import codechicken.nei.recipe.RecipeOptionButton;
@@ -497,6 +499,15 @@ public class API {
 
     public static void addRecipeSorter(IRecipeSorter sorter) {
         RecipeSorting.register(sorter);
+    }
+
+    /**
+     * Registers a token for information page text. {@code {name}} or {@code {name:arg1,arg2}} in a page is replaced
+     * with what the formatter returns for the arguments each time the page is opened. NEI provides {@code fluid} and
+     * {@code number}. The formatter may run off the client thread.
+     */
+    public static void registerInfoToken(String name, Function<String[], String> formatter) {
+        InformationHandler.registerToken(name, formatter);
     }
 
     public static void registerBookmarkContainerHandler(Class<? extends GuiContainer> gui,
