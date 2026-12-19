@@ -9,6 +9,7 @@ import net.minecraft.client.gui.ScaledResolution;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
+import codechicken.lib.vec.Rectangle4i;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
@@ -26,6 +27,16 @@ public class GuiHelper {
         } finally {
             popScissorFrame();
         }
+    }
+
+    /** Active scissor area in gui coordinates, or null when no scissor is applied. */
+    public static Rectangle4i getScissorBounds() {
+        if (scissorFrameStack.isEmpty()) {
+            return null;
+        }
+
+        final int[] frame = scissorFrameStack.peek();
+        return new Rectangle4i(frame[0], frame[1], frame[2], frame[3]);
     }
 
     private static int[] peekFirstScissorOrFullScreen() {
@@ -57,8 +68,8 @@ public class GuiHelper {
             int newWidth = width - (newX - x);
             int newHeight = height - (newY - y);
             if (newWidth > 0 && newHeight > 0) {
-                int maxWidth = parentWidth - (x - parentX);
-                int maxHeight = parentHeight - (y - parentY);
+                int maxWidth = parentWidth - (newX - parentX);
+                int maxHeight = parentHeight - (newY - parentY);
                 newWidth = Math.min(maxWidth, newWidth);
                 newHeight = Math.min(maxHeight, newHeight);
                 applyScissor(newX, newY, newWidth, newHeight);
