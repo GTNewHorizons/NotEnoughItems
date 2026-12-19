@@ -4,9 +4,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,6 +38,8 @@ public class Recipe {
         private static final String KEY_INGREDIENTS = "ingredients";
         private static final String KEY_RESULT = "result";
         private static final String KEY_OUTPUTS = "outputs";
+
+        private static final Object NO_NBT = new Object();
 
         private final String handlerName;
         private final List<ItemStack> ingredients;
@@ -190,13 +195,18 @@ public class Recipe {
 
             if (isShapedRecipe()) {
                 for (int index = 0; index < stacks.size(); index++) {
-                    if (!containsWithNBT(stacks.get(index), Collections.singletonList(this.ingredients.get(index)))) {
+                    if (!containsWithNBT(
+                            stacks.get(index),
+                            Collections.singletonList(this.ingredients.get(index)),
+                            null)) {
                         return false;
                     }
                 }
             } else {
-                for (PositionedStack pStack : stacks) {
-                    if (!containsWithNBT(pStack, this.ingredients)) {
+                final Map<Item, Set<Object>> itemIndex = indexByItem(this.ingredients);
+
+                for (int index = 0; index < stacks.size(); index++) {
+                    if (!containsWithNBT(stacks.get(index), this.ingredients, itemIndex)) {
                         return false;
                     }
                 }
@@ -205,14 +215,39 @@ public class Recipe {
             return true;
         }
 
-        private static boolean containsWithNBT(PositionedStack pStack, List<ItemStack> ingrStacks) {
+        private static boolean containsWithNBT(PositionedStack pStack, List<ItemStack> ingrStacks,
+                Map<Item, Set<Object>> index) {
             for (ItemStack item : pStack.items) {
                 final ItemStack pItem = prepareIngredient(item);
-                if (ingrStacks.stream().anyMatch(stack -> StackInfo.equalItemAndNBT(pItem, stack, true))) {
-                    return true;
+
+                if (index == null || StackInfo.isFluidDisplayItem(pItem)) {
+                    if (ingrStacks.stream().anyMatch(stack -> StackInfo.equalItemAndNBT(pItem, stack, true))) {
+                        return true;
+                    }
+                } else {
+                    final Set<Object> nbts = index.get(pItem.getItem());
+
+                    if (nbts != null && nbts.contains(nbtKey(pItem))) {
+                        return true;
+                    }
                 }
             }
             return false;
+        }
+
+        private static Map<Item, Set<Object>> indexByItem(List<ItemStack> stacks) {
+            final Map<Item, Set<Object>> index = new HashMap<>();
+
+            for (ItemStack stack : stacks) {
+                index.computeIfAbsent(stack.getItem(), item -> new HashSet<>()).add(nbtKey(stack));
+            }
+
+            return index;
+        }
+
+        private static Object nbtKey(ItemStack stack) {
+            final NBTTagCompound nbt = StackInfo.itemStackToNBT(stack, false);
+            return nbt != null ? nbt : NO_NBT;
         }
 
         private static ItemStack prepareIngredient(ItemStack stack) {
