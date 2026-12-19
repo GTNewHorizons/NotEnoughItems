@@ -29,14 +29,26 @@ public class GuiHelper {
         }
     }
 
-    /** Active scissor area in gui coordinates, or null when no scissor is applied. */
     public static Rectangle4i getScissorBounds() {
+
         if (scissorFrameStack.isEmpty()) {
             return null;
         }
 
         final int[] frame = scissorFrameStack.peek();
-        return new Rectangle4i(frame[0], frame[1], frame[2], frame[3]);
+        final FloatBuffer matBuf = MATRIX_BUFFER;
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matBuf);
+
+        final float xScale = matBuf.get(0);
+        final float yScale = matBuf.get(5);
+        final int xTranslate = (int) (matBuf.get(12) / xScale);
+        final int yTranslate = (int) (matBuf.get(13) / yScale);
+        final int left = (int) Math.floor(frame[0] / xScale) - xTranslate;
+        final int top = (int) Math.floor(frame[1] / yScale) - yTranslate;
+        final int right = (int) Math.ceil((frame[0] + frame[2]) / xScale) - xTranslate;
+        final int bottom = (int) Math.ceil((frame[1] + frame[3]) / yScale) - yTranslate;
+
+        return new Rectangle4i(left, top, right - left, bottom - top);
     }
 
     private static int[] peekFirstScissorOrFullScreen() {
