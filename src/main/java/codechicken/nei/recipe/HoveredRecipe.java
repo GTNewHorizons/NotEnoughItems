@@ -26,13 +26,15 @@ public final class HoveredRecipe {
     public final Source source;
     public final boolean favorite;
     private final Supplier<RecipeId> recipeId;
+    private final RecipeHandlerRef handlerRef;
 
     private HoveredRecipe(RecipeId recipeId, Source source, boolean favorite) {
-        this(() -> recipeId, source, favorite);
+        this(() -> recipeId, null, source, favorite);
     }
 
-    private HoveredRecipe(Supplier<RecipeId> recipeId, Source source, boolean favorite) {
+    private HoveredRecipe(Supplier<RecipeId> recipeId, RecipeHandlerRef handlerRef, Source source, boolean favorite) {
         this.recipeId = recipeId;
+        this.handlerRef = handlerRef;
         this.source = source;
         this.favorite = favorite;
     }
@@ -41,13 +43,21 @@ public final class HoveredRecipe {
         return this.recipeId.get();
     }
 
+    public RecipeHandlerRef getHandlerRef() {
+        return this.handlerRef != null ? this.handlerRef : RecipeHandlerRef.of(getRecipeId());
+    }
+
     public static HoveredRecipe of(GuiScreen gui, ItemStack stackover) {
 
         if (gui instanceof GuiRecipe<?>guiRecipe) {
             final RecipeHandlerRef focusedRecipe = guiRecipe.getFocusedRecipeRef();
 
             if (focusedRecipe != null) {
-                return new HoveredRecipe(() -> Recipe.of(focusedRecipe).getRecipeId(), Source.RECIPE_GUI, false);
+                return new HoveredRecipe(
+                        () -> Recipe.of(focusedRecipe).getRecipeId(),
+                        focusedRecipe,
+                        Source.RECIPE_GUI,
+                        false);
             }
         }
 

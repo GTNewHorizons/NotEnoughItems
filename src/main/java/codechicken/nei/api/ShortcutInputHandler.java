@@ -543,8 +543,8 @@ public abstract class ShortcutInputHandler {
 
         final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mousex, mousey);
         final HoveredRecipe hovered = HoveredRecipe.of(gui, stack);
-        final RecipeId recipeId = hovered == null || hovered.source == HoveredRecipe.Source.OTHER
-                || hovered.source == HoveredRecipe.Source.BOOKMARK && hovered.favorite ? null : hovered.getRecipeId();
+        final boolean hasRecipe = hovered != null && hovered.source != HoveredRecipe.Source.OTHER
+                && !(hovered.source == HoveredRecipe.Source.BOOKMARK && hovered.favorite);
 
         if (slot != null) {
             final BookmarkGroup group = slot.getGroup();
@@ -615,7 +615,7 @@ public abstract class ShortcutInputHandler {
                         NEIClientUtils.translate("bookmark.add_item_with_count"));
             }
 
-            if (recipeId != null) {
+            if (hasRecipe) {
                 hotkeys.put(
                         KeyManager.getKeyName("bookmark.add", NEIClientUtils.SHIFT_HASH + NEIClientUtils.CTRL_HASH),
                         NEIClientUtils.translate("bookmark.add_item_with_recipe_and_count"));
@@ -663,8 +663,8 @@ public abstract class ShortcutInputHandler {
                     NEIClientUtils.translate("itempanel.open_usage"));
         }
 
-        if (recipeId != null) {
-            final RecipeHandlerRef handlerRef = RecipeHandlerRef.of(recipeId);
+        if (hasRecipe) {
+            final RecipeHandlerRef handlerRef = hovered.getHandlerRef();
 
             if (handlerRef != null) {
 
