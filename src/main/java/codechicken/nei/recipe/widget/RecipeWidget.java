@@ -468,13 +468,13 @@ public class RecipeWidget extends Widget {
         final Rectangle4i clip = GuiHelper.getScissorBounds();
 
         for (PositionedStack pStack : getCyclingStacks()) {
-            if (!isClipped(pStack, clip, yShift)) {
+            if (!isClipped(pStack, clip)) {
                 drawItem(pStack, mouseX, mouseY, yShift, true);
             }
         }
 
         for (PositionedStack pStack : getOutputs()) {
-            if (!isClipped(pStack, clip, yShift)) {
+            if (!isClipped(pStack, clip)) {
                 drawItem(pStack, mouseX, mouseY, yShift, false);
             }
         }
@@ -529,17 +529,14 @@ public class RecipeWidget extends Widget {
                 && mouseY < top + PAUSE_MARKER.getHeight();
     }
 
-    private boolean isClipped(PositionedStack pStack, Rectangle4i clip, int yShift) {
+    private static boolean isClipped(PositionedStack pStack, Rectangle4i clip) {
         if (clip == null) {
             return false;
         }
 
-        final int left = this.x + pStack.relx;
-        final int top = this.y + yShift + pStack.rely;
-
-        return left + pStack.width <= clip.x || left >= clip.x + clip.w
-                || top + pStack.height <= clip.y
-                || top >= clip.y + clip.h;
+        return pStack.relx + pStack.width <= clip.x || pStack.relx >= clip.x + clip.w
+                || pStack.rely + pStack.height <= clip.y
+                || pStack.rely >= clip.y + clip.h;
     }
 
     private void drawItem(PositionedStack pStack, int mouseX, int mouseY, int yShift, boolean input) {
