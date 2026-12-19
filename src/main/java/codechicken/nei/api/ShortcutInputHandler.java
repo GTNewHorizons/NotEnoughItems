@@ -451,7 +451,7 @@ public abstract class ShortcutInputHandler {
             return null;
         }
 
-        final Recipe recipe = Recipe.of(hovered.recipeId);
+        final Recipe recipe = Recipe.of(hovered.getRecipeId());
 
         if (recipe != null) {
             recipe.getIngredients().stream().forEach(ingr -> {
@@ -544,7 +544,7 @@ public abstract class ShortcutInputHandler {
         final BookmarksGridSlot slot = ItemPanels.bookmarkPanel.getSlotMouseOver(mousex, mousey);
         final HoveredRecipe hovered = HoveredRecipe.of(gui, stack);
         final RecipeId recipeId = hovered == null || hovered.source == HoveredRecipe.Source.OTHER
-                || hovered.source == HoveredRecipe.Source.BOOKMARK && hovered.favorite ? null : hovered.recipeId;
+                || hovered.source == HoveredRecipe.Source.BOOKMARK && hovered.favorite ? null : hovered.getRecipeId();
 
         if (slot != null) {
             final BookmarkGroup group = slot.getGroup();
