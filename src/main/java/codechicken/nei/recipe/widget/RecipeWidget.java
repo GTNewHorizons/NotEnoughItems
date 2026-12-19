@@ -591,8 +591,7 @@ public class RecipeWidget extends Widget {
     public boolean onHotkeyPressed() {
         final Point mouse = GuiDraw.getMousePosition();
 
-        if (NEIClientConfig.favoritesEnabled()
-                && KeyManager.isHashDown("bookmark.favorite_item", NEIClientUtils.SHIFT_HASH)) {
+        if (NEIClientConfig.favoritesEnabled() && KeyManager.isHashDown("bookmark.favorite_item")) {
             final PositionedStack hovered = getCyclingStackMouseOver(mouse.x, mouse.y);
 
             if (hovered != null && getPermutations(hovered).size() > 1) {
@@ -736,7 +735,7 @@ public class RecipeWidget extends Widget {
 
         if (hovered != null && getPermutations(hovered).size() > 1) {
             hotkeys.put(
-                    KeyManager.getKeyName("bookmark.favorite_item", NEIClientUtils.SHIFT_HASH),
+                    KeyManager.getKeyName("bookmark.favorite_item"),
                     NEIClientUtils.translate("recipe.favorite.toggle"));
         }
 

@@ -225,13 +225,26 @@ public class API {
     }
 
     /**
-     * Add a custom KeyBinding to be configured in the Controls menu.
+     * Add a custom KeyBinding to be configured in the Controls menu. {@code defaultKey} may include one modifier hash,
+     * e.g. {@code Keyboard.KEY_C | NEIClientUtils.CTRL_HASH}.
      *
      * @param ident      An identifier for your key, eg "shoot"
      * @param defaultKey The default value, commonly obtained from {@link Keyboard}
      */
     public static void addKeyBind(String ident, int defaultKey) {
         KeyManager.registerKeyBinding(ident, defaultKey);
+    }
+
+    /**
+     * Add a base key for modifier combos handled by the caller (e.g. A = add, Shift+A = add recipe).
+     * {@link KeyManager#isKeyDown} ignores held modifiers; the player cannot bind a modifier to it.
+     *
+     * @param ident      An identifier for your key, eg "shoot"
+     * @param defaultKey The default value, commonly obtained from {@link Keyboard}
+     * @throws IllegalArgumentException if {@code defaultKey} includes a modifier hash
+     */
+    public static void addBaseKeyBind(String ident, int defaultKey) {
+        KeyManager.registerBaseKeyBinding(ident, defaultKey);
     }
 
     @Deprecated

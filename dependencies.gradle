@@ -1,9 +1,4 @@
 // Add your dependencies here
-configurations.create('gtnhlibEmbed') {
-    canBeConsumed = false
-    canBeResolved = true
-}
-
 dependencies {
     api('com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev')
     devOnlyNonPublishable('com.github.GTNewHorizons:GTNHLib:0.12.12:dev')
@@ -14,6 +9,7 @@ dependencies {
     compileOnly('com.cardinalstar.cubicchunks:CubicChunks1710:v0.1.14-alpha:dev')
     compileOnly('com.ruling_0:MaterialLib:0.24.0-mu:dev')
     compileOnly('com.github.GTNewHorizons:Angelica:2.2.50:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:Controlling:2.2.4:dev') { transitive = false }
 
     antlr('org.antlr:antlr4:4.13.2')
     shadowImplementation('org.antlr:antlr4-runtime:4.13.2')
@@ -26,19 +22,4 @@ dependencies {
     testRuntimeOnly("org.lwjgl.lwjgl:lwjgl:2.9.3");
 
     compileOnly("com.github.GTNewHorizons:GTNHLib:0.12.12") { transitive = false }
-    gtnhlibEmbed("com.github.GTNewHorizons:GTNHLib:0.12.12") { transitive = false }
-}
-
-def embedArchiveOperations = gtnhGradle.archiveOperations
-def gtnhlibEmbedContents = configurations.gtnhlibEmbed.elements.map { files ->
-    files.collect { embedArchiveOperations.zipTree(it.asFile) }
-}
-
-[tasks.jar, tasks.shadowJar].each {
-    it.configure {
-        from(gtnhlibEmbedContents) {
-            include 'com/gtnewhorizon/gtnhlib/color/ColorResource.class'
-            include 'com/gtnewhorizon/gtnhlib/color/ColorResource$*.class'
-        }
-    }
 }
