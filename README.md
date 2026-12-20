@@ -77,6 +77,22 @@ All items that match `filter` will show your information page. See `config/NEI/c
 
 If you're a modpack creator and want to make custom item information pages, they can easily be added in `config/NEI/informationpages.cfg`, which has a few more examples. The file is not created automatically: use the Export button in the NEI options under Tools > Default Config Files to copy the defaults to `config/NEI`.
 
+#### Tokens
+
+Page text can contain tokens that NEI fills in each time the page is opened. They are filled in after translation, so they work in IMC messages, `informationpages.cfg` and lang files alike:
+* `{fluid:400}` is a fluid amount, formatted the same way as elsewhere in NEI.
+* `{number:1234567}` is a number, formatted the same way as elsewhere in NEI.
+
+```
+mymod:fluid_pipe = Transfers {fluid:400} per tick.
+```
+
+A mod that depends on NEI can add its own tokens from its `IConfigureNEI` plugin. The formatter gets the comma-separated arguments and may run off the client thread. Commas inside braces, brackets or quotes don't split arguments, so JSON or NBT can be passed whole, as in `{mymod.tank:{FluidName:"water",Amount:1000},16000}`:
+```java
+API.registerInfoToken("mymod.rate", args -> NEIClientUtils.formatFluid(MyConfig.pipeRate * Integer.parseInt(args[0])));
+```
+Then `{mymod.rate:2}` can be used in any page. A token with an unknown name, or one whose formatter fails, is shown as written. To show a token as text, escape its brace: `\{fluid:400}` is shown as `{fluid:400}`.
+
 ## Other items of note:
 
 * Remove TMI style

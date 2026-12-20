@@ -43,6 +43,7 @@ import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.RecipeHandlerRef;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.recipe.debug.DebugHandlerWidget;
+import codechicken.nei.scroll.GuiHelper;
 import codechicken.nei.theme.UIRecipeTexture;
 import codechicken.nei.util.NEIMouseUtils;
 
@@ -464,12 +465,18 @@ public class RecipeWidget extends Widget {
 
         GuiContainerManager.enableMatrixStackLogging();
 
+        final Rectangle4i clip = GuiHelper.getScissorBounds();
+
         for (PositionedStack pStack : getCyclingStacks()) {
-            drawItem(pStack, mouseX, mouseY, yShift, true);
+            if (!isClipped(pStack, clip)) {
+                drawItem(pStack, mouseX, mouseY, yShift, true);
+            }
         }
 
         for (PositionedStack pStack : getOutputs()) {
-            drawItem(pStack, mouseX, mouseY, yShift, false);
+            if (!isClipped(pStack, clip)) {
+                drawItem(pStack, mouseX, mouseY, yShift, false);
+            }
         }
 
         GuiContainerManager.disableMatrixStackLogging();
@@ -520,6 +527,16 @@ public class RecipeWidget extends Widget {
                 && mouseX < left + PAUSE_MARKER.getWidth()
                 && mouseY >= top
                 && mouseY < top + PAUSE_MARKER.getHeight();
+    }
+
+    private static boolean isClipped(PositionedStack pStack, Rectangle4i clip) {
+        if (clip == null) {
+            return false;
+        }
+
+        return pStack.relx + pStack.width <= clip.x || pStack.relx >= clip.x + clip.w
+                || pStack.rely + pStack.height <= clip.y
+                || pStack.rely >= clip.y + clip.h;
     }
 
     private void drawItem(PositionedStack pStack, int mouseX, int mouseY, int yShift, boolean input) {
