@@ -851,9 +851,12 @@ public class RecipeWidget extends Widget {
         for (PositionedStack pStack : getCyclingStacks()) {
             final ItemStack renderStack = containsStack(pStack, stack) ? stack
                     : rendered.get(this.group.getSlotKey(pStack));
+            final int index = containsStack(pStack, renderStack)
+                    ? PermutationsCycler.indexOf(Arrays.asList(pStack.items), renderStack)
+                    : -1;
 
-            if (containsStack(pStack, renderStack)) {
-                pStack.setPermutationToRender(renderStack);
+            if (index >= 0) {
+                pStack.setPermutationToRender(index);
             } else {
                 updatePermutationsFor(pStack);
             }

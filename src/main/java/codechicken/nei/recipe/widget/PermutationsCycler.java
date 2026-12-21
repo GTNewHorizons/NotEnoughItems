@@ -8,9 +8,11 @@ import java.util.Map;
 import java.util.function.Function;
 
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import codechicken.nei.FavoriteRecipes;
 import codechicken.nei.NEIServerUtils;
+import codechicken.nei.recipe.StackInfo;
 
 public class PermutationsCycler<K> {
 
@@ -99,18 +101,35 @@ public class PermutationsCycler<K> {
     }
 
     public static int indexOf(List<ItemStack> list, ItemStack stack) {
+        final FluidStack fluid = getDisplayFluid(stack);
+
         for (int i = 0; i < list.size(); i++) {
-            if (NEIServerUtils.areStacksSameType(list.get(i), stack)) {
+            final ItemStack other = list.get(i);
+
+            if (fluid != null ? fluid.isFluidEqual(getDisplayFluid(other))
+                    : NEIServerUtils.areStacksSameType(other, stack)) {
                 return i;
             }
         }
+
         return -1;
     }
 
-    // Hash key with the same equality as NEIServerUtils.areStacksSameType
+    // Same equality as NEIServerUtils.areStacksSameType, except a fluid ignores its amount: group members often hold
+    // the same fluid in different amounts
     public static Object getStackKey(ItemStack stack) {
+        final FluidStack fluid = getDisplayFluid(stack);
+
+        if (fluid != null) {
+            return Arrays.asList(fluid.getFluid(), fluid.tag);
+        }
+
         return Arrays
                 .asList(stack.getItem(), stack.getHasSubtypes() ? stack.getItemDamage() : 0, stack.stackTagCompound);
+    }
+
+    private static FluidStack getDisplayFluid(ItemStack stack) {
+        return StackInfo.isFluidDisplayItem(stack) ? StackInfo.getFluid(stack) : null;
     }
 
 }
