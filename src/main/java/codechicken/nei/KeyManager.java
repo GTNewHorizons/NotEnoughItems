@@ -14,9 +14,6 @@ import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-import com.blamejared.controlling.api.ComboModifier;
-import com.blamejared.controlling.api.ControllingApi;
-
 import codechicken.nei.util.NEIKeyboardUtils;
 import codechicken.nei.util.NEIMouseUtils;
 import cpw.mods.fml.client.registry.ClientRegistry;
@@ -57,21 +54,17 @@ public class KeyManager {
             ClientRegistry.registerKeyBinding(binding);
 
             if (combo) {
-                ControllingApi.setDefaultComboKeyBinding(binding, comboModifier(defaultKey));
+                ControllingKeys.setDefaultModifier(binding, defaultKey);
             } else if (defaultKey != keyCode) {
                 keyModifiers.put(binding, defaultKey - keyCode);
             }
 
+            if (NEIModContainer.isControllingLoaded()) {
+                ControllingKeys.setGuiContext(binding);
+            }
+
             return binding;
         });
-    }
-
-    private static ComboModifier comboModifier(int hash) {
-        if ((hash & NEIKeyboardUtils.CTRL_HASH) != 0) {
-            return ComboModifier.CONTROL;
-        }
-
-        return (hash & NEIKeyboardUtils.SHIFT_HASH) != 0 ? ComboModifier.SHIFT : ComboModifier.ALT;
     }
 
     private static int modifierMask(KeyBinding binding) {
@@ -79,12 +72,7 @@ public class KeyManager {
             return keyModifiers.getOrDefault(binding, 0);
         }
 
-        return switch (ControllingApi.getComboModifier(binding)) {
-            case CONTROL -> NEIKeyboardUtils.CTRL_HASH;
-            case SHIFT -> NEIKeyboardUtils.SHIFT_HASH;
-            case ALT -> NEIKeyboardUtils.ALT_HASH;
-            default -> 0;
-        };
+        return ControllingKeys.modifierMask(binding);
     }
 
     public static KeyBinding registerBaseKeyBinding(String ident, int defaultKey) {
@@ -94,7 +82,15 @@ public class KeyManager {
 
         final KeyBinding binding = registerKeyBinding(ident, defaultKey);
         if (NEIModContainer.isControllingLoaded()) {
-            ControllingApi.setModifiersDisabled(binding, true);
+            ControllingKeys.disableModifiers(binding);
+        }
+        return binding;
+    }
+
+    public static KeyBinding registerGameKeyBinding(String ident, int defaultKey) {
+        final KeyBinding binding = registerKeyBinding(ident, defaultKey);
+        if (NEIModContainer.isControllingLoaded()) {
+            ControllingKeys.setGameContext(binding);
         }
         return binding;
     }
@@ -155,7 +151,7 @@ public class KeyManager {
     }
 
     private static boolean isShadowedByCombo(KeyBinding binding, int modifiersDown) {
-        if (ControllingApi.areModifiersDisabled(binding) || NEIKeyboardUtils.isHashKey(binding.getKeyCode())) {
+        if (ControllingKeys.areModifiersDisabled(binding) || NEIKeyboardUtils.isHashKey(binding.getKeyCode())) {
             return false;
         }
 
