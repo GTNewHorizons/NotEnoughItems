@@ -228,7 +228,9 @@ public class API {
 
     /**
      * Add a custom KeyBinding to be configured in the Controls menu. {@code defaultKey} may include one modifier hash,
-     * e.g. {@code Keyboard.KEY_C | NEIClientUtils.CTRL_HASH}.
+     * e.g. {@code Keyboard.KEY_C | NEIClientUtils.CTRL_HASH}. The key is used only while a screen is open, so its combo
+     * does not block other keys in-game (e.g. Shift+A does not stop walking left while sneaking); use
+     * {@link #addGameKeyBind} for keys read in-game.
      *
      * @param ident      An identifier for your key, eg "shoot"
      * @param defaultKey The default value, commonly obtained from {@link Keyboard}
@@ -247,6 +249,16 @@ public class API {
      */
     public static void addBaseKeyBind(String ident, int defaultKey) {
         KeyManager.registerBaseKeyBinding(ident, defaultKey);
+    }
+
+    /**
+     * Add a key used only while no screen is open, e.g. a world overlay toggle read via {@link KeyManager#isPressed}.
+     *
+     * @param ident      An identifier for your key, eg "shoot"
+     * @param defaultKey The default value, commonly obtained from {@link Keyboard}
+     */
+    public static void addGameKeyBind(String ident, int defaultKey) {
+        KeyManager.registerGameKeyBinding(ident, defaultKey);
     }
 
     @Deprecated

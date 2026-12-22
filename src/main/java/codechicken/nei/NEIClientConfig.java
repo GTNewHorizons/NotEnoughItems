@@ -960,16 +960,16 @@ public class NEIClientConfig {
         API.addKeyBind("itemzoom.zoom_in", 0);
         API.addKeyBind("itemzoom.zoom_out", 0);
 
-        API.addKeyBind("world.chunkoverlay", Keyboard.KEY_F9);
-        API.addKeyBind("world.moboverlay", Keyboard.KEY_F7);
-        API.addKeyBind("world.highlight_tips", Keyboard.KEY_NUMPAD0);
-        API.addKeyBind("world.dawn", 0);
-        API.addKeyBind("world.noon", 0);
-        API.addKeyBind("world.dusk", 0);
-        API.addKeyBind("world.midnight", 0);
-        API.addKeyBind("world.rain", 0);
-        API.addKeyBind("world.heal", 0);
-        API.addKeyBind("world.creative", 0);
+        API.addGameKeyBind("world.chunkoverlay", Keyboard.KEY_F9);
+        API.addGameKeyBind("world.moboverlay", Keyboard.KEY_F7);
+        API.addGameKeyBind("world.highlight_tips", Keyboard.KEY_NUMPAD0);
+        API.addGameKeyBind("world.dawn", 0);
+        API.addGameKeyBind("world.noon", 0);
+        API.addGameKeyBind("world.dusk", 0);
+        API.addGameKeyBind("world.midnight", 0);
+        API.addGameKeyBind("world.rain", 0);
+        API.addGameKeyBind("world.heal", 0);
+        API.addGameKeyBind("world.creative", 0);
 
         API.addKeyBind("copy.name", Keyboard.KEY_C | NEIClientUtils.CTRL_HASH);
         API.addKeyBind("copy.oredict", Keyboard.KEY_D | NEIClientUtils.CTRL_HASH);
