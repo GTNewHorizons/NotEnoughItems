@@ -132,6 +132,7 @@ public class NEISPH implements IServerPacketHandler {
 
     private void handlePropertyChange(EntityPlayerMP sender, PacketCustom packet) {
         String name = packet.readString();
+        if (!NEIActions.canDisable.contains(name)) return;
         if (NEIServerConfig.canPlayerPerformAction(sender.getCommandSenderName(), name))
             NEIServerConfig.disableAction(sender.dimension, name, packet.readBoolean());
     }
