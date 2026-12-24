@@ -13,16 +13,12 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.play.INetHandlerPlayServer;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.tileentity.TileEntityMobSpawner;
-import net.minecraft.world.World;
 
 import codechicken.core.CommonUtils;
 import codechicken.core.ServerUtils;
 import codechicken.lib.inventory.SlotDummy;
 import codechicken.lib.packet.PacketCustom;
 import codechicken.lib.packet.PacketCustom.IServerPacketHandler;
-import codechicken.lib.vec.BlockCoord;
 import cpw.mods.fml.relauncher.Side;
 
 public class NEISPH implements IServerPacketHandler {
@@ -68,9 +64,6 @@ public class NEISPH implements IServerPacketHandler {
             case C2S.CYCLE_CREATIVE_INV:
                 NEIServerUtils.cycleCreativeInv(sender, packet.readInt());
                 break;
-            case C2S.SEND_MOB_SPAWNER_ID:
-                handleMobSpawnerID(sender.worldObj, packet.readCoord(), packet.readString());
-                break;
             case C2S.REQUEST_CONTAINER:
                 handleRequestContainer(sender, packet.readInt());
                 break;
@@ -114,15 +107,6 @@ public class NEISPH implements IServerPacketHandler {
 
         Slot slot = sender.openContainer.getSlot(slotNumber);
         if (slot instanceof SlotDummy) slot.putStack(stack);
-    }
-
-    private void handleMobSpawnerID(World world, BlockCoord coord, String mobtype) {
-        TileEntity tile = world.getTileEntity(coord.x, coord.y, coord.z);
-        if (tile instanceof TileEntityMobSpawner) {
-            ((TileEntityMobSpawner) tile).func_145881_a().setEntityName(mobtype);
-            tile.markDirty();
-            world.markBlockForUpdate(coord.x, coord.y, coord.z);
-        }
     }
 
     private void handleRequestContainer(EntityPlayerMP sender, int containerSize) {

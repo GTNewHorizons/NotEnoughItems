@@ -108,7 +108,10 @@ public class NEIServerUtils {
             final IChatComponent clickable;
 
             if (payload.hasKey("item")) {
-                clickable = StackInfo.loadFromNBT(payload.getCompoundTag("item")).func_151000_E();
+                final ItemStack stack = StackInfo.loadFromNBT(payload.getCompoundTag("item"));
+                // Throws if the stack has no valid name
+                stack.getDisplayName();
+                clickable = stack.func_151000_E();
             } else {
                 clickable = new ChatComponentText("[")
                         .appendSibling(new ChatComponentTranslation("nei.chat.item_link." + linkType + ".text"))
@@ -123,7 +126,7 @@ public class NEIServerUtils {
                     .setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nei_bookmark " + payloadId));
             ServerUtils.sendChatToAll(
                     new ChatComponentTranslation("nei.chat.item_link.text", sender.getDisplayName(), clickable));
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             sender.addChatMessage(new ChatComponentText(e.toString()));
         }
 
