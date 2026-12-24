@@ -88,12 +88,12 @@ public class NEIServerUtils {
     }
 
     public static void sendChatItemLink(EntityPlayerMP sender, NBTTagCompound payload) {
-        if (payload == null) {
+        final String linkType = payload == null ? "" : payload.getString("linkType");
+        if (!linkType.equals("item") && !linkType.equals("recipe") && !linkType.equals("group")) {
             sender.addChatMessage(new ChatComponentText("Invalid bookmark payload"));
             return;
         }
 
-        final String linkType = payload.getString("linkType");
         final String payloadId = UUID.randomUUID().toString().substring(0, 8);
         final PacketCustom packet = new PacketCustom(NEISPH.channel, S2C.CACHE_BOOKMARK_DATA).writeString(payloadId)
                 .writeNBTTagCompound((NBTTagCompound) payload.copy());
