@@ -93,7 +93,6 @@ public class ItemMobSpawner extends ItemBlock {
 
                 if (!world.isRemote) {
                     world.markBlockForUpdate(targetX, targetY, targetZ);
-                    NEICPH.sendMobSpawnerID(targetX, targetY, targetZ, mobType);
                 }
             }
 

@@ -1,6 +1,5 @@
 package codechicken.nei.util;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -206,11 +205,10 @@ public class NBTJson {
     protected static NBTBase restoreEmptyList(JsonObject obj) {
 
         if (obj.has("__custom_type")) {
-            try {
-                final String className = obj.get("__custom_type").getAsString();
-                return (NBTBase) Class.forName(className).getConstructor().newInstance();
-            } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException
-                    | SecurityException | ClassNotFoundException th) {}
+            final String className = obj.get("__custom_type").getAsString();
+            if (className.equals(NBTTagList.class.getName())) return new NBTTagList();
+            if (className.equals(NBTTagIntArray.class.getName())) return new NBTTagIntArray(new int[0]);
+            if (className.equals(NBTTagByteArray.class.getName())) return new NBTTagByteArray(new byte[0]);
         }
 
         return null;
