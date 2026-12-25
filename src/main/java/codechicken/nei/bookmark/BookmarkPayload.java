@@ -93,7 +93,8 @@ public class BookmarkPayload {
         for (RecipeIngredient result : recipe.getResults()) {
             ItemStack stack = result.getItemStack();
             if (!seenResults.contains(stack)) {
-                final BookmarkItem item = BookmarkItem.builder(-1, stack, recipe, BookmarkItemType.RESULT).build();
+                final BookmarkItem item = BookmarkItem.builder(-1, stack, recipe, BookmarkItemType.RESULT).multiplier(1)
+                        .build();
                 addBookmarkItemToPayload(payload, item, recipesIndexes);
                 seenResults.add(stack);
             }
@@ -102,7 +103,8 @@ public class BookmarkPayload {
         for (RecipeIngredient ingr : recipe.getIngredients()) {
             ItemStack stack = ingr.getItemStack();
             if (!seenIngredients.contains(stack)) {
-                final BookmarkItem item = BookmarkItem.builder(-1, stack, recipe, BookmarkItemType.INGREDIENT).build();
+                final BookmarkItem item = BookmarkItem.builder(-1, stack, recipe, BookmarkItemType.INGREDIENT)
+                        .multiplier(1).build();
                 addBookmarkItemToPayload(payload, item, recipesIndexes);
                 seenIngredients.add(stack);
             }
