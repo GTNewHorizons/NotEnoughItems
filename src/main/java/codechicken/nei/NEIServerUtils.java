@@ -88,12 +88,12 @@ public class NEIServerUtils {
     }
 
     public static void sendChatItemLink(EntityPlayerMP sender, NBTTagCompound payload) {
-        if (payload == null) {
+        final String linkType = payload == null ? "" : payload.getString("linkType");
+        if (!linkType.equals("item") && !linkType.equals("recipe") && !linkType.equals("group")) {
             sender.addChatMessage(new ChatComponentText("Invalid bookmark payload"));
             return;
         }
 
-        final String linkType = payload.getString("linkType");
         final String payloadId = UUID.randomUUID().toString().substring(0, 8);
         final PacketCustom packet = new PacketCustom(NEISPH.channel, S2C.CACHE_BOOKMARK_DATA).writeString(payloadId)
                 .writeNBTTagCompound((NBTTagCompound) payload.copy());
@@ -108,7 +108,10 @@ public class NEIServerUtils {
             final IChatComponent clickable;
 
             if (payload.hasKey("item")) {
-                clickable = StackInfo.loadFromNBT(payload.getCompoundTag("item")).func_151000_E();
+                final ItemStack stack = StackInfo.loadFromNBT(payload.getCompoundTag("item"));
+                // Throws if the stack has no valid name
+                stack.getDisplayName();
+                clickable = stack.func_151000_E();
             } else {
                 clickable = new ChatComponentText("[")
                         .appendSibling(new ChatComponentTranslation("nei.chat.item_link." + linkType + ".text"))
@@ -123,7 +126,7 @@ public class NEIServerUtils {
                     .setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nei_bookmark " + payloadId));
             ServerUtils.sendChatToAll(
                     new ChatComponentTranslation("nei.chat.item_link.text", sender.getDisplayName(), clickable));
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             sender.addChatMessage(new ChatComponentText(e.toString()));
         }
 
