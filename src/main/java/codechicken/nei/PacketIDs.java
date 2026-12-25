@@ -16,7 +16,6 @@ public final class PacketIDs {
         public static final int CHANGE_PROPERTY = 12;
         public static final int SET_GAME_MODE = 13;
         public static final int CYCLE_CREATIVE_INV = 14;
-        public static final int SEND_MOB_SPAWNER_ID = 15;
         public static final int REQUEST_CONTAINER = 16;
         public static final int REQUEST_ENCHANTMENT_GUI = 21;
         public static final int MODIFY_ENCHANTMENT = 22;
