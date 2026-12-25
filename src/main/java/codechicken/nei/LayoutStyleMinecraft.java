@@ -115,6 +115,12 @@ public class LayoutStyleMinecraft extends LayoutStyle {
             layoutButton(LayoutManager.heal);
         }
 
+        final Rectangle4i panelBounds = LayoutManager.itemPanel.calculateBounds(gui);
+        LayoutManager.itemPanel.x = panelBounds.x;
+        LayoutManager.itemPanel.y = panelBounds.y;
+        LayoutManager.itemPanel.w = panelBounds.w;
+        LayoutManager.itemPanel.h = panelBounds.h;
+
         layoutFooter(gui, visiblity);
 
         LayoutManager.itemPanel.resize(gui);
