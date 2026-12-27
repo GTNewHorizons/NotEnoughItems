@@ -101,8 +101,8 @@ public class Recipe {
                 handlerName = json.get(KEY_HANDLER_NAME).getAsString();
             }
 
-            if (json.get(KEY_INGREDIENTS) != null) {
-                ingredients = convertJsonArrayToItems(json.getAsJsonArray(KEY_INGREDIENTS));
+            if (json.get(KEY_INGREDIENTS) instanceof JsonArray arr) {
+                ingredients = convertJsonArrayToItems(arr);
             }
 
             if (json.get(KEY_RESULT) != null) {
