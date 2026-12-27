@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.item.ItemStack;
 
 import org.lwjgl.opengl.GL11;
@@ -31,11 +32,13 @@ import codechicken.nei.LayoutManager;
 import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
+import codechicken.nei.drawable.DrawableResource;
 import codechicken.nei.recipe.Recipe;
 import codechicken.nei.recipe.Recipe.RecipeId;
 import codechicken.nei.recipe.Recipe.RecipeIngredient;
 import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.recipe.chain.RecipeChainMath;
+import codechicken.nei.theme.UIBookmarkTexture;
 
 public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.BookmarkMouseContext> {
 
@@ -91,6 +94,8 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
 
     public static final int DEFAULT_GROUP_ID = 0;
     public static final int GROUP_PANEL_WIDTH = 7;
+    private static final int GROUP_CAP_HEIGHT = 8;
+
     protected static final float SCALE_SPEED = 0.1f;
 
     protected List<BookmarkItem> bookmarkItems = new ArrayList<>();
@@ -534,32 +539,42 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
     }
 
     public void drawGroup(int groupId, int rowIndexStart, int rowIndexEnd) {
-        final int halfWidth = GROUP_PANEL_WIDTH / 2;
-        final int heightPadding = SLOT_SIZE / 4;
-        final int leftPosition = marginLeft + paddingLeft - halfWidth - 1;
-        final Color color = groupId > DEFAULT_GROUP_ID && this.groups.get(groupId).crafting != null ? GROUP_CHAIN_COLOR
-                : GROUP_NONE_COLOR;
-        int height = (Math.min(rowIndexEnd, this.rows - 1) - Math.max(0, rowIndexStart) + 1) * SLOT_SIZE;
+        final int left = marginLeft + paddingLeft - GROUP_PANEL_WIDTH;
+        final DrawableResource texture = groupId > DEFAULT_GROUP_ID && this.groups.get(groupId).crafting != null
+                ? UIBookmarkTexture.GROUP_CHAIN
+                : UIBookmarkTexture.GROUP;
+        final int textureHeight = texture.getHeight();
+        final int middleHeight = textureHeight - 2 * GROUP_CAP_HEIGHT;
+        final boolean isBlend = GL11.glGetBoolean(GL11.GL_BLEND);
         int top = marginTop + Math.max(0, rowIndexStart) * SLOT_SIZE;
+        int bottom = marginTop + Math.min(rowIndexEnd + 1, this.rows) * SLOT_SIZE;
+
+        GL11.glEnable(GL11.GL_BLEND);
+        OpenGlHelper.glBlendFunc(770, 771, 1, 0);
+        GL11.glColor4f(1, 1, 1, 1);
 
         if (rowIndexStart >= 0) {
-            NEIClientUtils
-                    .drawRect(leftPosition, marginTop + rowIndexStart * SLOT_SIZE + heightPadding, halfWidth, 1, color);
-            top += heightPadding + 1;
-            height -= heightPadding + 1;
+            texture.draw(left, top, 0, textureHeight - GROUP_CAP_HEIGHT, 0, 0);
+            top += GROUP_CAP_HEIGHT;
         }
 
         if (rowIndexEnd < this.rows) {
-            NEIClientUtils.drawRect(
-                    leftPosition,
-                    marginTop + (rowIndexEnd + 1) * SLOT_SIZE - heightPadding,
-                    halfWidth,
-                    1,
-                    color);
-            height -= heightPadding;
+            texture.draw(left, bottom - textureHeight, textureHeight - GROUP_CAP_HEIGHT, 0, 0, 0);
+            bottom -= GROUP_CAP_HEIGHT;
         }
 
-        NEIClientUtils.drawRect(leftPosition, top, 1, height, color);
+        for (int y = top; y < bottom; y += middleHeight) {
+            final int tileHeight = Math.min(middleHeight, bottom - y);
+            texture.draw(
+                    left,
+                    y - GROUP_CAP_HEIGHT,
+                    GROUP_CAP_HEIGHT,
+                    textureHeight - GROUP_CAP_HEIGHT - tileHeight,
+                    0,
+                    0);
+        }
+
+        if (!isBlend) GL11.glDisable(GL11.GL_BLEND);
     }
 
     private void drawShadowGroup(int rowIndexStart, int rowIndexEnd) {
@@ -994,157 +1009,7 @@ public class BookmarkGrid extends ItemsGrid<BookmarksGridSlot, BookmarkGrid.Book
         return bookmarkItem != null ? bookmarkItem.recipeId : null;
     }
 
-    public void moveItem(SortableItem sortableItem, int overRowIndex, int overGroupId, boolean moveAfter) {
-        final BookmarkGroup overGroup = getGroup(overGroupId);
-        int absoluteSlotIndex = (this.page * this.rows + overRowIndex) * this.columns;
-
-        if (sortableItem.isCollapsedRecipe && sortableItem.bookmarkItem.groupId != overGroupId || overGroup.collapsed
-                || overGroup.viewMode == BookmarkViewMode.DEFAULT) {
-            return;
-        }
-
-        if (sortableItem.bookmarkItem.groupId != overGroupId) {
-
-            for (BookmarkItem item : this.bookmarkItems) {
-                if (sortableItem.containsItem(item)) {
-                    item.groupId = overGroupId;
-                }
-            }
-
-            sortableItem.bookmarkItem.groupId = overGroupId;
-            onItemsChanged();
-        }
-
-        if (moveAfter) {
-            absoluteSlotIndex += this.columns;
-        }
-
-        if (moveAfter && absoluteSlotIndex >= this.gridGenerator.maxAbsoluteSlotIndex) {
-            final int itemIndex = this.gridGenerator.slotToItem
-                    .getOrDefault(this.gridGenerator.maxAbsoluteSlotIndex - 1, Integer.MIN_VALUE);
-
-            if (itemIndex == Integer.MIN_VALUE || sortableItem.items.contains(itemIndex)) {
-                return;
-            }
-
-            moveItems(null, sortableItem.getBookmarkItems());
-        } else if (this.gridGenerator.slotToItem.containsKey(absoluteSlotIndex)) {
-            final int itemIndex = this.gridGenerator.slotToItem.get(absoluteSlotIndex);
-            final List<Integer> sortedIndexes = new ArrayList<>(this.gridGenerator.slotToItem.values());
-            BookmarkItem bookmarkItem = getCalculatedItem(itemIndex);
-            final BookmarkGroup group = getGroup(bookmarkItem.groupId);
-            final int sortIndex = sortedIndexes.indexOf(itemIndex);
-
-            if (sortIndex == -1 || sortableItem.items.contains(itemIndex)
-                    || sortIndex > 0 && sortableItem.items.contains(sortedIndexes.get(sortIndex - 1))) {
-                return;
-            }
-
-            if (group.crafting != null && sortIndex > 0) {
-                final RecipeId recipeId = group.crafting.itemToRecipe.getOrDefault(itemIndex, bookmarkItem.recipeId);
-
-                if (recipeId != null) {
-                    if (recipeId.equals(this.gridGenerator.itemToRecipe.get(sortedIndexes.get(sortIndex - 1)))) {
-                        return;
-                    }
-
-                    for (int i = 0; i < this.bookmarkItems.size(); i++) {
-                        if (this.bookmarkItems.get(i).groupId == bookmarkItem.groupId
-                                && recipeId.equals(this.bookmarkItems.get(i).recipeId)) {
-                            bookmarkItem = this.bookmarkItems.get(i);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            moveItems(bookmarkItem, sortableItem.getBookmarkItems());
-        }
-
-    }
-
-    public void moveItem(SortableItem sortableItem, int itemIndex) {
-        final List<Integer> sortedIndexes = new ArrayList<>(this.gridGenerator.slotToItem.values());
-        int sortIndex = sortedIndexes.indexOf(itemIndex);
-        final boolean moveAfter = sortIndex > sortedIndexes.indexOf(sortableItem.getItemIndex());
-        final BookmarkGroup group = getGroup(sortableItem.bookmarkItem.groupId);
-        BookmarkItem bookmarkItem = getCalculatedItem(itemIndex);
-
-        if (bookmarkItem == null || sortIndex == -1 || sortableItem.items.contains(itemIndex) || group.collapsed) {
-            return;
-        }
-
-        if (moveAfter) {
-            sortIndex = findNextBookmarkItem(itemIndex);
-
-            if (sortIndex == -1) {
-                return;
-            }
-
-            if (sortIndex < sortedIndexes.size()) {
-                bookmarkItem = getCalculatedItem(sortedIndexes.get(sortIndex));
-            } else {
-                bookmarkItem = null;
-            }
-        }
-
-        if (bookmarkItem != null && (group.crafting != null && group.viewMode == BookmarkViewMode.DEFAULT
-                || group.viewMode == BookmarkViewMode.TODO_LIST
-                        && sortableItem.bookmarkItem.type == BookmarkItemType.RESULT)) {
-            BookmarkItem prevBookmarkItem = sortIndex > 1 ? getCalculatedItem(sortedIndexes.get(sortIndex - 1)) : null;
-
-            while (sortIndex > 0 && prevBookmarkItem != null
-                    && prevBookmarkItem.type != BookmarkItemType.ITEM
-                    && bookmarkItem.equalsRecipe(prevBookmarkItem)) {
-                prevBookmarkItem = sortIndex > 1 ? getCalculatedItem(sortedIndexes.get(sortIndex - 1)) : null;
-                sortIndex--;
-            }
-
-            bookmarkItem = getCalculatedItem(sortedIndexes.get(sortIndex));
-        }
-
-        moveItems(bookmarkItem, sortableItem.getBookmarkItems());
-    }
-
-    private int findNextBookmarkItem(int itemIndex) {
-        final List<Integer> sortedIndexes = new ArrayList<>(this.gridGenerator.slotToItem.values());
-        final int sortIndex = sortedIndexes.indexOf(itemIndex);
-        final BookmarkItem target = getCalculatedItem(itemIndex);
-        final BookmarkGroup group = getGroup(target.groupId);
-        int nextSortIndex = sortIndex + 1;
-
-        if (group.viewMode == BookmarkViewMode.TODO_LIST) {
-            final int rowId = this.gridGenerator.itemToSlot.get(itemIndex) / this.columns;
-
-            while (nextSortIndex < sortedIndexes.size()
-                    && (this.gridGenerator.itemToSlot.get(sortedIndexes.get(nextSortIndex)) / this.columns) == rowId) {
-                nextSortIndex++;
-            }
-        }
-
-        if (nextSortIndex < sortedIndexes.size()) {
-            final int nextItemIndex = sortedIndexes.get(nextSortIndex);
-
-            if (group.viewMode == BookmarkViewMode.TODO_LIST && target.type == BookmarkItemType.RESULT
-                    && target.equalsRecipe(getCalculatedItem(nextItemIndex))) {
-                return -1;
-            }
-
-            if (group.crafting != null) {
-                final RecipeId recipeId = group.crafting.itemToRecipe.get(itemIndex);
-
-                if (recipeId != null && recipeId.equals(this.gridGenerator.itemToRecipe.get(nextItemIndex))) {
-                    return -1;
-                }
-            }
-
-            return nextSortIndex;
-        }
-
-        return Integer.MAX_VALUE;
-    }
-
-    private void moveItems(BookmarkItem bookmarkItem, List<BookmarkItem> items) {
+    protected void moveItems(BookmarkItem bookmarkItem, List<BookmarkItem> items) {
         this.bookmarkItems.removeAll(items);
         final int index = bookmarkItem == null ? this.bookmarkItems.size() : this.bookmarkItems.indexOf(bookmarkItem);
         this.bookmarkItems.addAll(index, items);
