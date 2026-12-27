@@ -18,6 +18,7 @@ import codechicken.nei.ItemsGrid;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
 import codechicken.nei.bookmark.RecipeChainDetails.BookmarkChainItem;
+import codechicken.nei.drawable.Drawable;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.recipe.Recipe.RecipeId;
 import codechicken.nei.theme.UIBookmarkTexture;
@@ -101,17 +102,13 @@ public class SortableItem {
     private void drawArrow(DropTarget target) {
         GL11.glColor4f(1, 1, 1, 1);
 
-        GL11.glPushMatrix();
-
         if (target.vertical) {
-            GL11.glTranslatef(0.5f, 0, 0);
-            UIBookmarkTexture.ARROW_V.draw(target.x - 3, target.y + 1);
+            final Drawable arrow = UIBookmarkTexture.ARROW_V;
+            arrow.draw(target.x - arrow.getWidth() / 2, target.y);
         } else {
-            GL11.glTranslatef(0, 0.5f, 0);
-            UIBookmarkTexture.ARROW_H.draw(target.x + 1, target.y - 3);
+            final Drawable arrow = UIBookmarkTexture.ARROW_H;
+            arrow.draw(target.x, target.y - arrow.getHeight() / 2);
         }
-
-        GL11.glPopMatrix();
     }
 
     public void update() {

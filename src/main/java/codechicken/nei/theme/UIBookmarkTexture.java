@@ -7,8 +7,8 @@ import codechicken.nei.drawable.DrawableResource;
 
 public final class UIBookmarkTexture {
 
-    public static final Drawable ARROW_H = UISprite.of("bookmark/arrow_h", 16, 5);
-    public static final Drawable ARROW_V = UISprite.of("bookmark/arrow_v", 5, 16);
+    public static final Drawable ARROW_H = UISprite.of("bookmark/arrow_h", 18, 6);
+    public static final Drawable ARROW_V = UISprite.of("bookmark/arrow_v", 6, 18);
 
     public static final DrawableResource GROUP = group(0);
     public static final DrawableResource GROUP_CHAIN = group(1);
