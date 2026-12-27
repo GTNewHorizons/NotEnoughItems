@@ -84,6 +84,11 @@ public class NEIModContainer extends DummyModContainer {
         return controllingLoaded;
     }
 
+    private static boolean isControllingApiAvailable() {
+        return Loader.isModLoaded("controlling") && VersionParser.parseVersionReference("controlling@[2.1.12,2.2.0),[2.2.6,)")
+                .containsVersion(Loader.instance().getIndexedModList().get("controlling").getProcessedVersion());
+    }
+
     @Override
     public Set<ArtifactVersion> getRequirements() {
         Set<ArtifactVersion> deps = new HashSet<>();
@@ -96,7 +101,6 @@ public class NEIModContainer extends DummyModContainer {
         List<ArtifactVersion> deps = new ArrayList<>();
         deps.add(VersionParser.parseVersionReference("CodeChickenCore@[" + codechicken.core.asm.Tags.VERSION + ",)"));
         deps.add(VersionParser.parseVersionReference("gtnhlib@(0.11.59,0.12.0),[0.12.12,)"));
-        deps.add(VersionParser.parseVersionReference("controlling@[2.2.4,)"));
         return deps;
     }
 
@@ -114,7 +118,7 @@ public class NEIModContainer extends DummyModContainer {
         gtnhLibLoaded = Loader.isModLoaded("gtnhlib");
         cubicChunksLoaded = Loader.isModLoaded("cubicchunks");
         angelicaLoaded = Loader.isModLoaded("angelica");
-        controllingLoaded = Loader.isModLoaded("controlling");
+        controllingLoaded = isControllingApiAvailable();
         ServerHandler.preInit();
         if (CommonUtils.isClient()) ClientHandler.preInit();
         asmDataTable = event.getAsmData();
