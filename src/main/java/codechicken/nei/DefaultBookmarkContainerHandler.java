@@ -18,9 +18,9 @@ public class DefaultBookmarkContainerHandler implements IBookmarkContainerHandle
         final FastTransferManager manager = new FastTransferManager();
 
         for (ItemStack bookmarkItem : bookmarkItems) {
-            for (int i = 0; i < slots.size() - 4 * 9; i++) {
+            for (int i = 0; i < slots.size(); i++) {
                 final Slot slot = slots.get(i);
-                if (slot.getHasStack() && matches(bookmarkItem, slot.getStack())) {
+                if (slot.getHasStack() && isStorageSlot(guiContainer, slot) && matches(bookmarkItem, slot.getStack())) {
                     final int transferAmount = Math.min(bookmarkItem.stackSize, slot.getStack().stackSize);
                     manager.transferItems(guiContainer, i, transferAmount);
                     bookmarkItem.stackSize -= transferAmount;
