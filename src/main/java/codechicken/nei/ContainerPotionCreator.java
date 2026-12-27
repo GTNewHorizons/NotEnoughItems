@@ -122,14 +122,14 @@ public class ContainerPotionCreator extends ContainerExtended {
         if (potion == null) return;
 
         boolean add = packet.getType() == 3;
-        int effectID = packet.readUByte();
+        int effectID = packet.readInt();
 
         NBTTagList effects = potion.getTagCompound().getTagList("CustomPotionEffects", 10);
         NBTTagList newEffects = new NBTTagList();
         for (int i = 0; i < effects.tagCount(); i++) {
             NBTTagCompound tag = effects.getCompoundTagAt(i);
             PotionEffect e = PotionEffect.readCustomPotionEffectFromNBT(tag);
-            if (e.getPotionID() != effectID) newEffects.appendTag(tag);
+            if (e != null && e.getPotionID() != effectID) newEffects.appendTag(tag);
         }
         if (add) newEffects.appendTag(
                 new PotionEffect(effectID, packet.readInt(), packet.readUByte())
@@ -139,7 +139,7 @@ public class ContainerPotionCreator extends ContainerExtended {
 
     public void setPotionEffect(int effectID, int duration, int amplifier) {
         PacketCustom packet = getPacket(3);
-        packet.writeByte(effectID);
+        packet.writeInt(effectID);
         packet.writeInt(duration);
         packet.writeByte(amplifier);
         packet.sendToServer();
@@ -147,7 +147,7 @@ public class ContainerPotionCreator extends ContainerExtended {
 
     public void removePotionEffect(int effectID) {
         PacketCustom packet = getPacket(2);
-        packet.writeByte(effectID);
+        packet.writeInt(effectID);
         packet.sendToServer();
     }
 }
