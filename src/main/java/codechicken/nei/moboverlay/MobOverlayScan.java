@@ -1,6 +1,8 @@
 package codechicken.nei.moboverlay;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
@@ -12,10 +14,12 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.IWorldAccess;
 import net.minecraft.world.SpawnerAnimals;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldProvider;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 
 import codechicken.lib.math.MathHelper;
+import codechicken.nei.api.IMonsterSpawnRule;
 
 /**
  * {@code MobOverlayScan} has spawn marks of blocks in a box around the player. Each block position of the box is a
@@ -41,6 +45,8 @@ public final class MobOverlayScan {
     private static final int PARTIAL_BLOCK_HEIGHT_SHIFT = 2;
     private static final int PARTIAL_BLOCK_HEIGHT_STEPS = 32;
 
+    private static final Map<Class<? extends WorldProvider>, IMonsterSpawnRule> MONSTER_SPAWN_RULES = new HashMap<>();
+
     private final IWorldAccess changeListener = new ChangeListener();
     private final Column column = new Column();
     private int radius;
@@ -63,6 +69,13 @@ public final class MobOverlayScan {
     private boolean isBoxScanned;
     private long scannedTicks;
     private World scannedWorld;
+    private boolean isSunFixed;
+    private int skylightSubtracted;
+    private IMonsterSpawnRule monsterSpawnRule;
+
+    public static void registerMonsterSpawnRule(Class<? extends WorldProvider> providerClass, IMonsterSpawnRule rule) {
+        MONSTER_SPAWN_RULES.put(providerClass, rule);
+    }
 
     public void clear() {
         final boolean isCleared = scannedWorld == null && boxWidth == 0;
@@ -97,6 +110,9 @@ public final class MobOverlayScan {
         final boolean overlapsScannedBox = Math.abs(centerX - radius - minX) < boxWidth
                 && Math.abs(centerZ - radius - minZ) < boxWidth
                 && Math.abs(centerY - verticalRadius - minY) < boxHeight;
+        this.isSunFixed = isSunFixed(world.provider);
+        this.skylightSubtracted = world.calculateSkylightSubtracted(1.0F);
+        this.monsterSpawnRule = MONSTER_SPAWN_RULES.get(world.provider.getClass());
         final boolean needsFullScan = !isBoxScanned || world != scannedWorld || !overlapsScannedBox;
         if (needsFullScan) {
             if (world != scannedWorld) watchWorld(world);
@@ -238,6 +254,14 @@ public final class MobOverlayScan {
         isBoxScanned = true;
         version++;
         scannedTicks = scannedWorld.getTotalWorldTime();
+    }
+
+    private static boolean isSunFixed(WorldProvider provider) {
+        // Galacticraft ignores the time argument and reads the time from the world, so the partial ticks change too.
+        // 5000 and 12001 are coprime, so the angles can't all match because of the length of a day
+        final float angle = provider.calculateCelestialAngle(0, 0);
+        return angle == provider.calculateCelestialAngle(5000, 5000)
+                && angle == provider.calculateCelestialAngle(12001, 12001);
     }
 
     private void watchWorld(World world) {
@@ -396,14 +420,15 @@ public final class MobOverlayScan {
         private Chunk chunk;
         private int maxSpawnY;
         private boolean canBiomeSpawn;
+        private BiomeGenBase biome;
 
         private void moveTo(int newX, int newZ) {
             x = newX;
             z = newZ;
             localX = x & (CHUNK_WIDTH - 1);
             localZ = z & (CHUNK_WIDTH - 1);
-            final BiomeGenBase biome = scannedWorld.getBiomeGenForCoords(x, z);
-            canBiomeSpawn = !biome.getSpawnableList(EnumCreatureType.monster).isEmpty()
+            this.biome = scannedWorld.getBiomeGenForCoords(x, z);
+            canBiomeSpawn = monsterSpawnRule == null && !biome.getSpawnableList(EnumCreatureType.monster).isEmpty()
                     && biome.getSpawningChance() > 0;
             chunk = scannedWorld.getChunkFromBlockCoords(x, z);
             // `Chunk.getHeightValue()` would skip a block with a light opacity of 0. Such blocks include Tinkers'
@@ -418,7 +443,7 @@ public final class MobOverlayScan {
         private boolean scan(int fromY, int toY) {
             boolean isChanged = false;
             for (int y = fromY; y < toY; y++) {
-                final byte spawnMode = canBiomeSpawn && y <= maxSpawnY ? computeSpawnMode(y) : NO_SPAWN;
+                final byte spawnMode = y <= maxSpawnY && canMonsterSpawn(y) ? computeSpawnMode(y) : NO_SPAWN;
                 final byte spawnMark = spawnMode == NO_SPAWN ? NO_SPAWN
                         : createSpawnMark(spawnMode, readPartialBlockHeight(y));
                 final int cell = indexCell(x, y, z);
@@ -426,6 +451,10 @@ public final class MobOverlayScan {
                 spawnMarks[cell] = spawnMark;
             }
             return isChanged;
+        }
+
+        private boolean canMonsterSpawn(int y) {
+            return monsterSpawnRule == null ? canBiomeSpawn : monsterSpawnRule.canSpawn(this.biome, x, y, z);
         }
 
         private byte createSpawnMark(byte spawnMode, int partialBlockHeight) {
@@ -462,8 +491,10 @@ public final class MobOverlayScan {
                 return NO_SPAWN;
             }
 
-            return chunk.getSavedLightValue(EnumSkyBlock.Sky, localX, y, localZ) >= MIN_SAFE_LIGHT ? NIGHT_ONLY
-                    : ANY_TIME;
+            final int skyLight = chunk.getSavedLightValue(EnumSkyBlock.Sky, localX, y, localZ);
+            if (skyLight < MIN_SAFE_LIGHT) return ANY_TIME;
+            if (!isSunFixed) return NIGHT_ONLY;
+            return skyLight - skylightSubtracted < MIN_SAFE_LIGHT ? ANY_TIME : NO_SPAWN;
         }
 
         private int readPartialBlockHeight(int y) {

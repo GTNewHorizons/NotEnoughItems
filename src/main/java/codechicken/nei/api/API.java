@@ -13,6 +13,8 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.WorldProvider;
+import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.fluids.Fluid;
 
 import org.lwjgl.input.Keyboard;
@@ -37,6 +39,7 @@ import codechicken.nei.api.IRecipeFilter.IRecipeFilterProvider;
 import codechicken.nei.api.ItemFilter.ItemFilterProvider;
 import codechicken.nei.config.Option;
 import codechicken.nei.item.FluidDrawer;
+import codechicken.nei.moboverlay.MobOverlayScan;
 import codechicken.nei.recipe.CatalystInfo;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiRecipe;
@@ -520,6 +523,14 @@ public class API {
      */
     public static void registerInfoToken(String name, Function<String[], String> formatter) {
         InformationHandler.registerToken(name, formatter);
+    }
+
+    /**
+     * For a dimension whose chunk provider doesn't spawn monsters by {@link BiomeGenBase#getSpawnableList}. The rule
+     * replaces the biome check of the mob spawn overlay in worlds with exactly this provider class.
+     */
+    public static void registerMonsterSpawnRule(Class<? extends WorldProvider> providerClass, IMonsterSpawnRule rule) {
+        MobOverlayScan.registerMonsterSpawnRule(providerClass, rule);
     }
 
     public static void registerBookmarkContainerHandler(Class<? extends GuiContainer> gui,
