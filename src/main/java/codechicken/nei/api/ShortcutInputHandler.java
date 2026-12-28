@@ -711,7 +711,12 @@ public abstract class ShortcutInputHandler {
     }
 
     private static void autocraftingIgnoreInventory(RecipeChainMath math) {
-        final GuiContainer guiContainer = NEIClientUtils.getGuiContainer();
+        GuiContainer guiContainer = NEIClientUtils.getGuiContainer();
+
+        if (guiContainer instanceof GuiRecipe<?>gui && gui.firstGui != null) {
+            guiContainer = gui.firstGui;
+        }
+
         final List<ItemStack> playerInventory = ItemStackAmount.of(guiContainer).values();
         final RecipeId rootRecipeId = math.createMasterRoot();
 
