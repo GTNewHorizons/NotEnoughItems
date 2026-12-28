@@ -6,6 +6,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import codechicken.core.CommonUtils;
@@ -13,10 +14,8 @@ import codechicken.lib.packet.PacketCustom;
 import codechicken.nei.item.ItemFluidDisplay;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerChangedDimensionEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
-import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerRespawnEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.gameevent.TickEvent.Phase;
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -147,12 +146,10 @@ public class ServerHandler {
     }
 
     @SubscribeEvent
-    public void dimChangeEvent(PlayerChangedDimensionEvent event) {
-        NEISPH.sendHasServerSideTo((EntityPlayerMP) event.player);
-    }
-
-    @SubscribeEvent
-    public void loginEvent(PlayerRespawnEvent event) {
-        NEISPH.sendHasServerSideTo((EntityPlayerMP) event.player);
+    public void joinWorldEvent(EntityJoinWorldEvent event) {
+        if (event.entity instanceof EntityPlayerMP player && player.playerNetServerHandler != null
+                && NEIServerConfig.forPlayer(player.getCommandSenderName()) != null) {
+            NEISPH.sendHasServerSideTo(player);
+        }
     }
 }
