@@ -311,6 +311,7 @@ public class ClientHandler {
         FMLCommonHandler.instance().bus().register(instance);
         MinecraftForge.EVENT_BUS.register(instance);
         MinecraftForge.EVENT_BUS.register(new GuiCraftingTree.EventHandler());
+        MinecraftForge.EVENT_BUS.register(ItemPanels.bookmarkPanel);
 
         API.registerHighlightHandler(new DefaultHighlightHandler(), ItemInfo.Layout.HEADER);
         HUDRenderer.load();

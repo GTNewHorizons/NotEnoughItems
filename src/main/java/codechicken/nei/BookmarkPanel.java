@@ -21,6 +21,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.io.IOUtils;
@@ -47,6 +48,7 @@ import codechicken.nei.recipe.StackInfo;
 import codechicken.nei.recipe.chain.RecipeChainMath;
 import codechicken.nei.recipe.chain.RecipeChainTooltipLineHandler;
 import codechicken.nei.util.NEIMouseUtils;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
@@ -584,11 +586,6 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
 
             return;
         } else if (this.sortableItem != null) {
-
-            if (!this.sortableItem.isEmpty()) {
-                this.sortableItem.mouseDragged(mousex, mousey);
-            }
-
             return;
         }
 
@@ -992,6 +989,7 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
     public void mouseUp(int mousex, int mousey, int button) {
 
         if (this.sortableItem != null) {
+            this.sortableItem.drop(mousex, mousey);
             grid.onItemsChanged();
         } else if (this.sortableGroup != null) {
             grid.onItemsChanged();
@@ -1024,6 +1022,15 @@ public class BookmarkPanel extends PanelWidget<BookmarkGrid> {
         this.sortableGroup = null;
         this.groupingItem = null;
         this.mouseDownSlot = -1;
+    }
+
+    @SubscribeEvent
+    public void onGuiChanged(GuiOpenEvent event) {
+        if (this.sortableItem != null) {
+            this.sortableItem = null;
+            this.mouseDownSlot = -1;
+            this.grid.onGridChanged();
+        }
     }
 
     private boolean isOverNamespaceControls(int mousex, int mousey) {

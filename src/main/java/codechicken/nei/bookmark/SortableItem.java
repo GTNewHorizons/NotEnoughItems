@@ -7,21 +7,44 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
+
+import org.lwjgl.opengl.GL11;
 
 import codechicken.lib.vec.Rectangle4i;
 import codechicken.nei.BookmarkPanel.BookmarkViewMode;
 import codechicken.nei.ItemsGrid;
+import codechicken.nei.NEIClientUtils;
 import codechicken.nei.bookmark.BookmarkItem.BookmarkItemType;
 import codechicken.nei.bookmark.RecipeChainDetails.BookmarkChainItem;
+import codechicken.nei.drawable.Drawable;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.recipe.Recipe.RecipeId;
+import codechicken.nei.theme.UIBookmarkTexture;
 
 public class SortableItem {
 
+    private static class DropTarget {
+
+        final int groupId;
+        final int insertIndex;
+        final int x;
+        final int y;
+        final boolean vertical;
+
+        DropTarget(int groupId, int insertIndex, int x, int y, boolean vertical) {
+            this.groupId = groupId;
+            this.insertIndex = insertIndex;
+            this.x = x;
+            this.y = y;
+            this.vertical = vertical;
+        }
+    }
+
     public final BookmarkGrid grid;
     public final BookmarkItem bookmarkItem;
-    public final boolean moveRecipe;
-    public final boolean crossGroup;
+    public boolean moveRecipe;
     public final boolean isCollapsedRecipe;
     public List<Integer> items = new ArrayList<>();
 
@@ -35,8 +58,6 @@ public class SortableItem {
         this.bookmarkItem = bookmarkItem.copy();
         this.moveRecipe = bookmarkItem.recipeId != null && bookmarkItem.type == BookmarkItemType.RESULT
                 && (group.viewMode == BookmarkViewMode.TODO_LIST || group.crafting != null);
-        this.crossGroup = !group.collapsed && group.viewMode == BookmarkViewMode.TODO_LIST
-                && bookmarkItem.type != BookmarkItemType.INGREDIENT;
         this.isCollapsedRecipe = group.crafting != null && this.bookmarkItem.recipeId != null
                 && group.crafting.recipeToItems.containsKey(this.bookmarkItem.recipeId);
 
@@ -70,6 +91,24 @@ public class SortableItem {
         }
 
         GuiContainerManager.drawItems.zLevel -= 100;
+
+        final DropTarget target = getDropTarget(mousex, mousey);
+
+        if (target != null) {
+            NEIClientUtils.gl2DRenderContext(() -> drawArrow(target));
+        }
+    }
+
+    private void drawArrow(DropTarget target) {
+        GL11.glColor4f(1, 1, 1, 1);
+
+        if (target.vertical) {
+            final Drawable arrow = UIBookmarkTexture.ARROW_V;
+            arrow.draw(target.x - arrow.getWidth() / 2, target.y);
+        } else {
+            final Drawable arrow = UIBookmarkTexture.ARROW_H;
+            arrow.draw(target.x, target.y - arrow.getHeight() / 2);
+        }
     }
 
     public void update() {
@@ -97,130 +136,190 @@ public class SortableItem {
 
     }
 
-    public boolean isEmpty() {
-        return this.items.isEmpty();
+    public void drop(int mousex, int mousey) {
+        final DropTarget target = getDropTarget(mousex, mousey);
+
+        if (target == null) {
+            return;
+        }
+
+        if (target.groupId != this.bookmarkItem.groupId) {
+            this.moveRecipe |= this.bookmarkItem.recipeId != null && this.bookmarkItem.type != BookmarkItemType.ITEM;
+        }
+
+        final List<BookmarkItem> movedItems = getBookmarkItems();
+        final BookmarkItem nextItem = this.grid.bookmarkItems.stream().skip(target.insertIndex)
+                .filter(item -> !movedItems.contains(item)).findFirst().orElse(null);
+
+        for (BookmarkItem item : movedItems) {
+            item.groupId = target.groupId;
+        }
+
+        this.grid.moveItems(nextItem, movedItems);
     }
 
-    public int getItemIndex() {
-        return this.items.isEmpty() ? -1 : this.items.get(0);
+    private DropTarget getDropTarget(int mousex, int mousey) {
+
+        if (this.items.isEmpty() || !this.grid.contains(mousex, mousey)) {
+            return null;
+        }
+
+        final BookmarksGridSlot hoveredSlot = this.grid.getSlotMouseOver(mousex, mousey);
+
+        if (hoveredSlot != null && this.items.contains(hoveredSlot.itemIndex)) {
+            return null;
+        }
+
+        final int lastRowIndex = this.grid.getLastRowIndex();
+        int rowIndex = this.grid.getRowIndex(mousey);
+        final boolean belowList = rowIndex > lastRowIndex;
+        float x = (float) (mousex - this.grid.getSlotRect(0).x) / ItemsGrid.SLOT_SIZE;
+        float y = (float) (mousey - this.grid.getSlotRect(0).y) / ItemsGrid.SLOT_SIZE;
+
+        if (belowList) {
+            rowIndex = lastRowIndex;
+            x = this.grid.getColumns();
+            y = lastRowIndex + 1;
+        }
+
+        final int groupId = this.grid.getRowGroupId(rowIndex);
+        final DropTarget groupTarget = getGroupTarget(groupId, rowIndex, y - rowIndex);
+
+        if (groupTarget != null || !canInsert(groupId)) {
+            return groupTarget;
+        }
+
+        if (belowList && groupId != DEFAULT_GROUP_ID && groupId != this.bookmarkItem.groupId) {
+            return null;
+        }
+
+        return getItemTarget(hoveredSlot, groupId, rowIndex, x, y);
     }
 
-    private boolean canInsert(BookmarkGroup group) {
-        return group.viewMode == BookmarkViewMode.TODO_LIST && !group.collapsed;
+    private DropTarget getGroupTarget(int groupId, int rowIndex, float ySlot) {
+        final boolean lowerHalf = ySlot > 0.5;
+        // Items of a DEFAULT group are sorted horizontally, a wide edge would throw them out of the group
+        final float edge = groupId == this.bookmarkItem.groupId
+                && this.grid.getViewMode(groupId) == BookmarkViewMode.DEFAULT ? 0.125f : 0.25f;
+
+        if (isTodoIngredient() || groupId == DEFAULT_GROUP_ID
+                || !canInsert(DEFAULT_GROUP_ID)
+                || this.grid.getRowGroupId(lowerHalf ? rowIndex + 1 : rowIndex - 1) == groupId
+                || ySlot >= edge && ySlot <= 1 - edge && canInsert(groupId)) {
+            return null;
+        }
+
+        final Rectangle4i rect = this.grid.getSlotRect(lowerHalf ? rowIndex + 1 : rowIndex, 0);
+
+        return new DropTarget(
+                DEFAULT_GROUP_ID,
+                getInsertIndex(item -> item.groupId == groupId, lowerHalf),
+                rect.x,
+                rect.y,
+                false);
     }
 
-    public void mouseDragged(int mousex, int mousey) {
-        final BookmarkViewMode sortViewMode = this.grid.getViewMode(this.bookmarkItem.groupId);
-        BookmarksGridSlot mouseOverSlot = this.grid.getSlotMouseOver(mousex, mousey);
+    private DropTarget getItemTarget(BookmarksGridSlot hoveredSlot, int groupId, int rowIndex, float x, float y) {
+        final boolean sortIngredients = isTodoIngredient();
+        final BookmarkGroup group = this.grid.getGroup(groupId);
+        final boolean isTodoList = group.viewMode == BookmarkViewMode.TODO_LIST && !sortIngredients;
+        final int overItemIndex = hoveredSlot != null && !isTodoList ? hoveredSlot.itemIndex
+                : this.grid.getRowItemIndex(rowIndex, isTodoList);
 
-        if (this.crossGroup) {
-            final Rectangle4i topLeftSlot = this.grid.getSlotRect(0);
-            mouseOverSlot = this.grid.getSlotMouseOver(topLeftSlot.x, mousey);
+        if (overItemIndex == Integer.MIN_VALUE || this.items.contains(overItemIndex)) {
+            return null;
+        }
 
-            if (mouseOverSlot != null) {
-                float ySlot = (float) (mousey - topLeftSlot.y) / ItemsGrid.SLOT_SIZE;
-                int overRowIndex = (int) ySlot;
-                int beforeGroupId = this.grid.getRowGroupId(overRowIndex - 1);
-                int afterGroupId = this.grid.getRowGroupId(overRowIndex + 1);
-                int overGroupId = mouseOverSlot.getGroupId();
-                ySlot -= overRowIndex;
+        // Slots of a collapsed recipe have negated item indexes
+        final BookmarkItem overItem = this.grid.bookmarkItems.get(Math.abs(overItemIndex));
 
-                if (overGroupId == this.bookmarkItem.groupId && !this.items.contains(mouseOverSlot.itemIndex)) {
-                    this.grid.moveItem(this, mouseOverSlot.itemIndex);
-                } else if (ySlot <= 0.25) {
-                    final BookmarkGroup group = this.grid.getGroup(beforeGroupId);
+        if (sortIngredients && !overItem.equalsRecipe(this.bookmarkItem)) {
+            return null;
+        }
 
-                    if (beforeGroupId != overGroupId && canInsert(group)
-                            && !existsRecipe(this.bookmarkItem.recipeId, beforeGroupId)) {
-                        this.grid.moveItem(this, overRowIndex, beforeGroupId, false);
-                    }
+        // The grid keeps items of one recipe together, so only they can be placed between each other
+        final boolean sortRecipeItems = overItem.type == BookmarkItemType.ITEM
+                && overItem.equalsRecipe(this.bookmarkItem);
+        final RecipeId recipeId = !sortIngredients && !sortRecipeItems && (isTodoList || group.crafting != null)
+                ? getRecipeId(overItemIndex)
+                : null;
+        final int[] slots = this.grid.getMask().stream().filter(
+                s -> s.itemIndex == overItemIndex
+                        || recipeId != null && s.getGroupId() == groupId && recipeId.equals(getRecipeId(s.itemIndex)))
+                .mapToInt(s -> s.slotIndex).toArray();
+        final int firstSlot = slots[0];
+        final int lastSlot = slots[slots.length - 1];
+        final int columns = this.grid.getColumns();
+        final int firstRow = firstSlot / columns;
+        final int lastRow = lastSlot / columns;
+        final boolean moveAfter;
 
-                } else if (ySlot > 0.25 && ySlot <= 0.5) {
+        if (isTodoList) {
+            moveAfter = y > (firstRow + lastRow + 1) / 2f;
+        } else {
+            moveAfter = rowIndex * columns + x > (firstSlot + lastSlot + 1) / 2f
+                    || sortIngredients && overItem.type == BookmarkItemType.RESULT;
+        }
 
-                    if (beforeGroupId == overGroupId) {
-                        return;
-                    }
+        final boolean beforeRow = !moveAfter && firstSlot % columns == 0;
+        final boolean vertical = !isTodoList && !beforeRow;
+        final Rectangle4i rect;
 
-                    if (overGroupId != DEFAULT_GROUP_ID && beforeGroupId != DEFAULT_GROUP_ID) {
-                        beforeGroupId = DEFAULT_GROUP_ID;
-                    }
+        if (!vertical) {
+            rect = this.grid.getSlotRect(moveAfter ? lastRow + 1 : firstRow, 0);
 
-                    if (overGroupId == DEFAULT_GROUP_ID && afterGroupId != DEFAULT_GROUP_ID) {
-                        return;
-                    }
-
-                    if (canInsert(this.grid.getGroup(beforeGroupId))
-                            && !existsRecipe(this.bookmarkItem.recipeId, beforeGroupId)) {
-                        this.grid.moveItem(this, overRowIndex, beforeGroupId, false);
-                    }
-
-                } else if (ySlot > 0.5 && ySlot < 0.75) {
-
-                    if (afterGroupId == overGroupId) {
-                        return;
-                    }
-
-                    if (overGroupId != DEFAULT_GROUP_ID && afterGroupId != DEFAULT_GROUP_ID) {
-                        afterGroupId = DEFAULT_GROUP_ID;
-                    }
-
-                    if (overGroupId == DEFAULT_GROUP_ID && beforeGroupId != DEFAULT_GROUP_ID) {
-                        return;
-                    }
-
-                    if (canInsert(this.grid.getGroup(afterGroupId))
-                            && !existsRecipe(this.bookmarkItem.recipeId, afterGroupId)) {
-                        this.grid.moveItem(this, overRowIndex, afterGroupId, true);
-                    }
-
-                } else if (ySlot >= 0.75) {
-                    final BookmarkGroup group = this.grid.getGroup(afterGroupId);
-
-                    if (afterGroupId != overGroupId && canInsert(group)
-                            && !existsRecipe(this.bookmarkItem.recipeId, afterGroupId)) {
-                        this.grid.moveItem(this, overRowIndex, afterGroupId, true);
-                    }
-
-                }
-
-            } else {
-                final int overRowIndex = this.grid.getHoveredRowIndex(false);
-                final int overGroupId = this.grid.getRowGroupId(overRowIndex);
-
-                if (overRowIndex != -1 && overGroupId == this.bookmarkItem.groupId) {
-                    final int absoluteSlotIndex = ((this.grid.getPage() - 1) * this.grid.getRows() + overRowIndex)
-                            * this.grid.getColumns();
-
-                    if (absoluteSlotIndex < this.grid.gridGenerator.itemToSlot.getOrDefault(getItemIndex(), -1)) {
-                        this.grid.moveItem(this, overRowIndex, overGroupId, true);
-                    } else {
-                        this.grid.moveItem(this, overRowIndex, overGroupId, false);
-                    }
-
-                }
-
+            // The arrow on the border itself means that the item goes between the groups
+            if (groupId != DEFAULT_GROUP_ID
+                    && this.grid.getRowGroupId(moveAfter ? lastRow + 1 : firstRow - 1) != groupId) {
+                rect.y += (moveAfter ? -1 : 1) * ItemsGrid.SLOT_SIZE / 4;
             }
+        } else {
+            rect = this.grid.getSlotRect(moveAfter ? lastSlot : firstSlot);
 
-        } else if (mouseOverSlot != null && !this.items.contains(mouseOverSlot.itemIndex)
-                && mouseOverSlot.getGroupId() == this.bookmarkItem.groupId
-                && (sortViewMode == BookmarkViewMode.DEFAULT || sortViewMode == BookmarkViewMode.TODO_LIST
-                        && mouseOverSlot.getBookmarkItem().equalsRecipe(this.bookmarkItem))) {
-                            this.grid.moveItem(this, mouseOverSlot.itemIndex);
-                        }
-
-    }
-
-    private boolean existsRecipe(RecipeId recipeId, int groupId) {
-        if (recipeId == null) return false;
-
-        for (int itemIndex = 0; itemIndex < this.grid.bookmarkItems.size(); itemIndex++) {
-            if (!this.items.contains(itemIndex)
-                    && this.grid.bookmarkItems.get(itemIndex).equalsRecipe(recipeId, groupId)) {
-                return true;
+            if (moveAfter) {
+                rect.x += rect.w;
             }
         }
 
-        return false;
+        return new DropTarget(
+                groupId,
+                getInsertIndex(
+                        item -> recipeId != null ? item.equalsRecipe(recipeId, groupId) : item == overItem,
+                        moveAfter),
+                rect.x,
+                rect.y,
+                vertical);
+    }
+
+    private RecipeId getRecipeId(int itemIndex) {
+        return this.grid.gridGenerator.itemToRecipe.getOrDefault(itemIndex, this.grid.getRecipeId(itemIndex));
+    }
+
+    private int getInsertIndex(Predicate<BookmarkItem> filter, boolean moveAfter) {
+        final int[] indexes = IntStream.range(0, this.grid.bookmarkItems.size())
+                .filter(index -> filter.test(this.grid.bookmarkItems.get(index))).toArray();
+        return moveAfter ? indexes[indexes.length - 1] + 1 : indexes[0];
+    }
+
+    private boolean isTodoIngredient() {
+        return this.bookmarkItem.type == BookmarkItemType.INGREDIENT
+                && this.grid.getViewMode(this.bookmarkItem.groupId) == BookmarkViewMode.TODO_LIST;
+    }
+
+    private boolean canInsert(int groupId) {
+        if (groupId == this.bookmarkItem.groupId) {
+            return true;
+        }
+
+        if (this.isCollapsedRecipe || isTodoIngredient() || this.grid.getGroup(groupId).collapsed) {
+            return false;
+        }
+
+        final BookmarkItem movedItem = this.bookmarkItem.copy();
+        movedItem.groupId = groupId;
+
+        return this.grid.bookmarkItems.stream()
+                .noneMatch(item -> item.equals(movedItem) || item.equalsRecipe(movedItem));
     }
 
     public List<BookmarkItem> getBookmarkItems() {
