@@ -34,6 +34,7 @@ public class CollapsibleItems {
 
     protected static class GroupItem {
 
+        private String id;
         public String guid;
         public ItemFilter filter;
         public boolean expanded = false;
@@ -101,17 +102,12 @@ public class CollapsibleItems {
         }
 
         if (NEIClientConfig.enableCollapsibleItems()) {
+            Map<String, List<ItemFilter>> extensions = new HashMap<>();
             ClientHandler.loadSettingsFile(
                     "collapsibleitems.cfg",
-                    lines -> parseFile(lines.collect(Collectors.toCollection(ArrayList::new))));
+                    lines -> parseFile(lines.collect(Collectors.toList()), extensions));
 
-            for (Supplier<GroupItem> apiGroup : CollapsibleItems.apiGroups) {
-                try {
-                    addGroup(apiGroup.get());
-                } catch (Exception e) {
-                    NEIClientConfig.logger.error("Failed to add API group", e);
-                }
-            }
+            addApiGroups(extensions);
         }
 
         loadStates();
@@ -131,6 +127,10 @@ public class CollapsibleItems {
     }
 
     public static ApiGroup registerGroup(Iterable<ItemStack> items) {
+        return registerGroup(null, items);
+    }
+
+    public static ApiGroup registerGroup(String id, Iterable<ItemStack> items) {
         final ApiGroup apiGroup = new ApiGroup();
         final ItemStackSet filter = new ItemStackSet();
 
@@ -148,6 +148,7 @@ public class CollapsibleItems {
         CollapsibleItems.apiGroups.add(() -> {
             GroupItem group = new GroupItem();
             group.setFilter(filter, guid);
+            group.id = id;
             group.unlocalizedName = apiGroup.unlocalizedName;
             return group;
         });
@@ -155,15 +156,38 @@ public class CollapsibleItems {
         return apiGroup;
     }
 
-    private static void parseFile(List<String> itemStrings) {
+    static void addApiGroups(Map<String, List<ItemFilter>> extensions) {
+        for (Supplier<GroupItem> apiGroup : apiGroups) {
+            try {
+                GroupItem group = apiGroup.get();
+                List<ItemFilter> extra = group.id == null ? null : extensions.get(group.id);
+                if (extra != null) {
+                    AnyMultiItemFilter combined = new AnyMultiItemFilter();
+                    combined.filters.add(group.filter);
+                    combined.filters.addAll(extra);
+                    group.filter = combined;
+                }
+                addGroup(group);
+            } catch (Exception e) {
+                NEIClientConfig.logger.error("Failed to add API group", e);
+            }
+        }
+    }
+
+    static void parseFile(List<String> itemStrings, Map<String, List<ItemFilter>> extensions) {
         final JsonParser parser = new JsonParser();
         GroupItem group = new GroupItem();
+        String target = null;
 
         for (String itemStr : itemStrings) {
             try {
 
                 if (itemStr.startsWith("; ")) {
                     JsonObject settings = parser.parse(itemStr.substring(2)).getAsJsonObject();
+
+                    if (settings.has("extend")) {
+                        target = settings.get("extend").getAsString();
+                    }
 
                     if (settings.get("unlocalizedName") != null) {
                         group.unlocalizedName = settings.get("unlocalizedName").getAsString();
@@ -173,13 +197,20 @@ public class CollapsibleItems {
                         group.expanded = settings.get("expanded").getAsBoolean();
                     }
 
+                } else if (target != null) {
+                    String id = target;
+                    target = null;
+                    group = new GroupItem();
+                    ItemFilter filter = ItemStackFilterParser.parse(itemStr);
+                    if (filter != null) {
+                        extensions.computeIfAbsent(id, key -> new ArrayList<>()).add(filter);
+                    }
                 } else {
                     group.setFilter(itemStr);
-                }
-
-                if (group.filter != null) {
-                    addGroup(group);
-                    group = new GroupItem();
+                    if (group.filter != null) {
+                        addGroup(group);
+                        group = new GroupItem();
+                    }
                 }
 
             } catch (IllegalArgumentException | JsonSyntaxException | IllegalStateException e) {
