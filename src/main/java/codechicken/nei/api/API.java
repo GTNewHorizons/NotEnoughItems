@@ -401,11 +401,6 @@ public class API {
         return CollapsibleItems.registerGroup(items);
     }
 
-    /** Registers a group that collapsibleitems.cfg can extend by ID without setting a display name. */
-    public static CollapsibleItems.ApiGroup addCollapsibleGroup(String id, Iterable<ItemStack> items) {
-        return CollapsibleItems.registerGroup(id, items);
-    }
-
     @Deprecated
     public static void addSearchProvider(ISearchProvider provider) {}
 

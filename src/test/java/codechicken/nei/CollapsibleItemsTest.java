@@ -58,7 +58,7 @@ class CollapsibleItemsTest {
 
     @Test
     void extensionsShareOneGroupAndExpireOnReload() {
-        API.addCollapsibleGroup("gregtech:plate_dense", Collections.singletonList(new ItemStack(item)));
+        API.addCollapsibleGroup(Collections.singletonList(new ItemStack(item))).setId("gregtech:plate_dense");
         reload(EXTEND, "1", EXTEND, "2");
         assertEquals(1, CollapsibleItems.groups.size());
         assertEquals("", CollapsibleItems.getDisplayName(0));
@@ -72,6 +72,22 @@ class CollapsibleItemsTest {
         assertEquals(0, index(0));
         assertEquals(-1, index(1));
         assertEquals(-1, index(2));
+    }
+
+    @Test
+    void stringFilterSupportsBothIdAndName() {
+        API.addCollapsibleGroup("0").setId("gregtech:plate_dense").setName("gregtech.group.plate_dense");
+        reload(EXTEND, "1");
+        assertEquals(0, index(0));
+        assertEquals(0, index(1));
+        assertEquals("gregtech.group.plate_dense", CollapsibleItems.groups.get(0).unlocalizedName);
+    }
+
+    @Test
+    void extensionCannotReviveAnEmptyFilter() {
+        API.addCollapsibleGroup("").setId("gregtech:plate_dense");
+        reload(EXTEND, "1");
+        assertTrue(CollapsibleItems.isEmpty());
     }
 
     @Test
@@ -94,7 +110,7 @@ class CollapsibleItemsTest {
     @Test
     void extensionKeepsApiPriority() {
         API.addCollapsibleGroup("2");
-        API.addCollapsibleGroup("gregtech:plate_dense", Collections.singletonList(new ItemStack(item)));
+        API.addCollapsibleGroup(Collections.singletonList(new ItemStack(item))).setId("gregtech:plate_dense");
         reload(EXTEND, "1-3", "1");
         assertEquals(0, index(1));
         assertEquals(1, index(2));

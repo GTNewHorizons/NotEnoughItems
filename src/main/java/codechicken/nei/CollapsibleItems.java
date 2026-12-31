@@ -70,7 +70,14 @@ public class CollapsibleItems {
 
     public static class ApiGroup {
 
+        private String id;
         private String unlocalizedName;
+
+        /** Sets the ID that collapsibleitems.cfg uses to extend this group. */
+        public ApiGroup setId(String id) {
+            this.id = id;
+            return this;
+        }
 
         public ApiGroup setName(String unlocalizedName) {
             this.unlocalizedName = unlocalizedName;
@@ -119,6 +126,7 @@ public class CollapsibleItems {
         CollapsibleItems.apiGroups.add(() -> {
             GroupItem group = new GroupItem();
             group.setFilter(filter);
+            group.id = apiGroup.id;
             group.unlocalizedName = apiGroup.unlocalizedName;
             return group;
         });
@@ -127,10 +135,6 @@ public class CollapsibleItems {
     }
 
     public static ApiGroup registerGroup(Iterable<ItemStack> items) {
-        return registerGroup(null, items);
-    }
-
-    public static ApiGroup registerGroup(String id, Iterable<ItemStack> items) {
         final ApiGroup apiGroup = new ApiGroup();
         final ItemStackSet filter = new ItemStackSet();
 
@@ -148,7 +152,7 @@ public class CollapsibleItems {
         CollapsibleItems.apiGroups.add(() -> {
             GroupItem group = new GroupItem();
             group.setFilter(filter, guid);
-            group.id = id;
+            group.id = apiGroup.id;
             group.unlocalizedName = apiGroup.unlocalizedName;
             return group;
         });
@@ -161,7 +165,7 @@ public class CollapsibleItems {
             try {
                 GroupItem group = apiGroup.get();
                 List<ItemFilter> extra = group.id == null ? null : extensions.get(group.id);
-                if (extra != null) {
+                if (group.filter != null && extra != null) {
                     AnyMultiItemFilter combined = new AnyMultiItemFilter();
                     combined.filters.add(group.filter);
                     combined.filters.addAll(extra);
