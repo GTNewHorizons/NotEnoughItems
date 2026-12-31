@@ -85,8 +85,9 @@ public class NEIModContainer extends DummyModContainer {
     }
 
     private static boolean isControllingApiAvailable() {
-        return Loader.isModLoaded("controlling") && VersionParser.parseVersionReference("controlling@[2.1.12,2.2.0),[2.2.6,)")
-                .containsVersion(Loader.instance().getIndexedModList().get("controlling").getProcessedVersion());
+        return Loader.isModLoaded("controlling")
+                && VersionParser.parseVersionReference("controlling@[2.1.12,2.2.0),[2.2.6,)").containsVersion(
+                        Loader.instance().getIndexedModList().get("controlling").getProcessedVersion());
     }
 
     @Override
