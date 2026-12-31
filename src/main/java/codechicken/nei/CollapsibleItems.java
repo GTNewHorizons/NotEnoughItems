@@ -2,6 +2,7 @@ package codechicken.nei;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ public class CollapsibleItems {
 
     protected static class GroupItem {
 
+        public String id;
         public String guid;
         public ItemFilter filter;
         public boolean expanded = false;
@@ -65,11 +67,26 @@ public class CollapsibleItems {
         public boolean matches(ItemStack stack) {
             return this.filter.matches(stack);
         }
+
+        public void merge(GroupItem group) {
+            this.filter = new AnyMultiItemFilter(Arrays.asList(this.filter, group.filter));
+            this.expanded |= group.expanded;
+
+            if (this.unlocalizedName == null) {
+                this.unlocalizedName = group.unlocalizedName;
+            }
+        }
     }
 
     public static class ApiGroup {
 
+        private String id;
         private String unlocalizedName;
+
+        public ApiGroup setId(String id) {
+            this.id = id;
+            return this;
+        }
 
         public ApiGroup setName(String unlocalizedName) {
             this.unlocalizedName = unlocalizedName;
@@ -123,6 +140,7 @@ public class CollapsibleItems {
         CollapsibleItems.apiGroups.add(() -> {
             GroupItem group = new GroupItem();
             group.setFilter(filter);
+            group.id = apiGroup.id;
             group.unlocalizedName = apiGroup.unlocalizedName;
             return group;
         });
@@ -148,6 +166,7 @@ public class CollapsibleItems {
         CollapsibleItems.apiGroups.add(() -> {
             GroupItem group = new GroupItem();
             group.setFilter(filter, guid);
+            group.id = apiGroup.id;
             group.unlocalizedName = apiGroup.unlocalizedName;
             return group;
         });
@@ -165,6 +184,10 @@ public class CollapsibleItems {
                 if (itemStr.startsWith("; ")) {
                     JsonObject settings = parser.parse(itemStr.substring(2)).getAsJsonObject();
 
+                    if (settings.get("id") != null) {
+                        group.id = settings.get("id").getAsString();
+                    }
+
                     if (settings.get("unlocalizedName") != null) {
                         group.unlocalizedName = settings.get("unlocalizedName").getAsString();
                     }
@@ -175,9 +198,6 @@ public class CollapsibleItems {
 
                 } else {
                     group.setFilter(itemStr);
-                }
-
-                if (group.filter != null) {
                     addGroup(group);
                     group = new GroupItem();
                 }
@@ -193,6 +213,16 @@ public class CollapsibleItems {
                 || group.filter instanceof EverythingItemFilter
                 || group.filter instanceof NothingItemFilter)
             return;
+
+        if (group.id != null) {
+            for (GroupItem other : CollapsibleItems.groups) {
+                if (group.id.equals(other.id)) {
+                    other.merge(group);
+                    return;
+                }
+            }
+        }
+
         CollapsibleItems.groups.add(group);
     }
 

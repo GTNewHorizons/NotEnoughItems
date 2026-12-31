@@ -384,7 +384,7 @@ public class API {
      *
      * @param filter A search string for matching items that belong to this group. Also identifies the group when its
      *               expanded state is saved, so changing it resets the saved state.
-     * @return A handle to optionally set the name shown for the group
+     * @return A handle to configure the group
      */
     public static CollapsibleItems.ApiGroup addCollapsibleGroup(String filter) {
         return CollapsibleItems.registerGroup(filter);
@@ -395,7 +395,7 @@ public class API {
      * identify the group when its expanded state is saved, so changing them resets the saved state.
      *
      * @param items Item stacks that belong to this group
-     * @return A handle to optionally set the name shown for the group
+     * @return A handle to configure the group
      */
     public static CollapsibleItems.ApiGroup addCollapsibleGroup(Iterable<ItemStack> items) {
         return CollapsibleItems.registerGroup(items);
