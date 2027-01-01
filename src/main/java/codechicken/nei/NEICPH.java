@@ -245,13 +245,6 @@ public class NEICPH implements IClientPacketHandler {
         packet.sendToServer();
     }
 
-    public static void sendMobSpawnerID(int x, int y, int z, String mobtype) {
-        PacketCustom packet = new PacketCustom(channel, C2S.SEND_MOB_SPAWNER_ID);
-        packet.writeCoord(x, y, z);
-        packet.writeString(mobtype);
-        packet.sendToServer();
-    }
-
     public static void sendOpenPotionWindow() {
         ItemStack[] potionStore = new ItemStack[9];
         InventoryUtils.readItemStacksFromTag(
