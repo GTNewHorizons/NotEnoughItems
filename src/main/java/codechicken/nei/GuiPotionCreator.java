@@ -108,7 +108,7 @@ public class GuiPotionCreator extends GuiContainerWidget {
                 NBTTagList potionTagList = potion.getTagCompound().getTagList("CustomPotionEffects", 10);
                 for (int i = 0; i < potionTagList.tagCount(); i++) {
                     PotionEffect effect = PotionEffect.readCustomPotionEffectFromNBT(potionTagList.getCompoundTagAt(i));
-                    if (effect.getPotionID() == id) return effect;
+                    if (effect != null && effect.getPotionID() == id) return effect;
                 }
             }
             return null;
