@@ -91,7 +91,7 @@ public abstract class ShortcutInputHandler {
 
             if (groupId != -1) {
 
-                if (KeyManager.isHashDown("bookmark.remove_recipe", NEIClientUtils.SHIFT_HASH)) {
+                if (KeyManager.isHashDown("bookmark.remove_recipe")) {
                     ItemPanels.bookmarkPanel.removeGroup(groupId);
                     return true;
                 }
@@ -138,15 +138,15 @@ public abstract class ShortcutInputHandler {
             return openOverlayRecipe(stackover);
         }
 
-        if (KeyManager.isHashDown("copy.name", NEIClientUtils.CTRL_HASH)) {
+        if (KeyManager.isHashDown("copy.name")) {
             return copyItemStackName(stackover);
         }
 
-        if (KeyManager.isHashDown("copy.identifier", NEIClientUtils.CTRL_HASH)) {
+        if (KeyManager.isHashDown("copy.identifier")) {
             return copyItemStackID(stackover);
         }
 
-        if (KeyManager.isHashDown("copy.oredict", NEIClientUtils.CTRL_HASH)) {
+        if (KeyManager.isHashDown("copy.oredict")) {
             return copyItemStackOreDictionary(stackover);
         }
 
@@ -162,7 +162,7 @@ public abstract class ShortcutInputHandler {
             return GuiUsageRecipe.openRecipeGui("item", stackover);
         }
 
-        if (KeyManager.isHashDown("bookmark.favorite", NEIClientUtils.SHIFT_HASH)) {
+        if (KeyManager.isHashDown("bookmark.favorite")) {
             return saveFavoriteTree(stackover);
         }
 
@@ -500,7 +500,7 @@ public abstract class ShortcutInputHandler {
             final boolean isCraftingMode = ItemPanels.bookmarkPanel.getGrid().isCraftingMode(groupId);
 
             hotkeys.put(
-                    KeyManager.getKeyName("bookmark.remove_recipe", NEIClientUtils.SHIFT_HASH),
+                    KeyManager.getKeyName("bookmark.remove_recipe"),
                     NEIClientUtils.translate("bookmark.group.remove_recipe"));
 
             hotkeys.put(
@@ -627,7 +627,7 @@ public abstract class ShortcutInputHandler {
             if ((ItemPanels.itemPanel.contains(mousex, mousey)
                     || ItemPanels.itemPanel.historyPanel.contains(mousex, mousey)) && FavoriteRecipes.contains(stack)) {
                 hotkeys.put(
-                        KeyManager.getKeyName("bookmark.favorite", NEIClientUtils.SHIFT_HASH),
+                        KeyManager.getKeyName("bookmark.favorite"),
                         NEIClientUtils.translate("recipe.favorite.bookmark_recipe"));
             }
 
@@ -636,15 +636,9 @@ public abstract class ShortcutInputHandler {
         hotkeys.put(KeyManager.getKeyName("recipe.recipe"), NEIClientUtils.translate("itempanel.open_crafting"));
         hotkeys.put(KeyManager.getKeyName("recipe.usage"), NEIClientUtils.translate("itempanel.open_usage"));
 
-        hotkeys.put(
-                KeyManager.getKeyName("copy.name", NEIClientUtils.CTRL_HASH),
-                NEIClientUtils.translate("itempanel.copy_name"));
-        hotkeys.put(
-                KeyManager.getKeyName("copy.oredict", NEIClientUtils.CTRL_HASH),
-                NEIClientUtils.translate("itempanel.copy_oredict"));
-        hotkeys.put(
-                KeyManager.getKeyName("copy.identifier", NEIClientUtils.CTRL_HASH),
-                NEIClientUtils.translate("itempanel.copy_id"));
+        hotkeys.put(KeyManager.getKeyName("copy.name"), NEIClientUtils.translate("itempanel.copy_name"));
+        hotkeys.put(KeyManager.getKeyName("copy.oredict"), NEIClientUtils.translate("itempanel.copy_oredict"));
+        hotkeys.put(KeyManager.getKeyName("copy.identifier"), NEIClientUtils.translate("itempanel.copy_id"));
 
         hotkeys.put(
                 KeyManager.getKeyName("bookmark.chat_link", NEIClientUtils.CTRL_HASH),
