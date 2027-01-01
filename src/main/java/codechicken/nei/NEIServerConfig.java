@@ -31,6 +31,7 @@ import org.apache.logging.log4j.Logger;
 import codechicken.core.CommonUtils;
 import codechicken.core.ServerUtils;
 import codechicken.lib.config.ConfigFile;
+import codechicken.lib.config.ConfigTag;
 import codechicken.lib.inventory.InventoryUtils;
 import codechicken.lib.packet.PacketCustom;
 
@@ -171,7 +172,9 @@ public class NEIServerConfig {
     }
 
     public static HashSet<String> getPlayerList(String tag) {
-        String[] list = serverConfig.getTag(tag).getValue("").replace(" ", "").split(",");
+        ConfigTag configTag = serverConfig.getTag(tag, false);
+        String value = configTag == null || configTag.getValue() == null ? "" : configTag.getValue();
+        String[] list = value.replace(" ", "").split(",");
         return new HashSet<>(Arrays.asList(list));
     }
 
