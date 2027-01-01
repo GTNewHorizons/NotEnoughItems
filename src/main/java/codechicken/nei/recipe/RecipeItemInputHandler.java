@@ -69,7 +69,8 @@ public class RecipeItemInputHandler implements IContainerInputHandler, IContaine
 
         if (itemstack != null) {
             final HoveredRecipe hovered = HoveredRecipe.of(gui, itemstack);
-            final RecipeId recipeId = hovered != null && showRecipeTooltip(hovered, mousex, mousey) ? hovered.recipeId
+            final RecipeId recipeId = hovered != null && showRecipeTooltip(hovered, mousex, mousey)
+                    ? hovered.getRecipeId()
                     : null;
 
             if (recipeId == null) {

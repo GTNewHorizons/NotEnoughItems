@@ -152,11 +152,11 @@ public class GuiCraftingRecipe extends GuiRecipe<ICraftingHandler> {
         }
         if (hovered.favorite) {
             final RecipeOutputMatcher matcher = RecipeOutputMatcher.forQuery(stackover);
-            if (matcher != null && matcher.isFavoriteMismatch(hovered.recipeId.getResult())) {
+            if (matcher != null && matcher.isFavoriteMismatch(hovered.getRecipeId().getResult())) {
                 return null;
             }
         }
-        return hovered.recipeId;
+        return hovered.getRecipeId();
     }
 
     private GuiCraftingRecipe(ArrayList<ICraftingHandler> handlers, RecipeOutputMatcher outputMatcher) {
