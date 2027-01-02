@@ -69,6 +69,12 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
     }
 
     public static void render(float partialTicks) {
+        if (!isMobOverlayOn) {
+            MOB_OVERLAY_SCAN.clear();
+            MOB_OVERLAY_LIST.delete();
+            if (chunkOverlayMode == 0) return;
+        }
+
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_LINE_BIT);
         GL11.glPushMatrix();
         Entity entity = Minecraft.getMinecraft().renderViewEntity;
@@ -85,18 +91,13 @@ public class WorldOverlayRenderer implements IKeyStateTracker {
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthFunc(GL11.GL_LEQUAL);
         renderChunkBounds(entity, (int) viewEntityX, (int) viewEntityY, (int) viewEntityZ);
-        renderMobSpawnOverlay(entity, viewEntityX, viewEntityY, viewEntityZ);
+        if (isMobOverlayOn) renderMobSpawnOverlay(entity, viewEntityX, viewEntityY, viewEntityZ);
         GL11.glPopMatrix();
         GL11.glPopAttrib();
     }
 
     private static void renderMobSpawnOverlay(Entity entity, double viewEntityX, double viewEntityY,
             double viewEntityZ) {
-        if (!isMobOverlayOn) {
-            MOB_OVERLAY_SCAN.clear();
-            MOB_OVERLAY_LIST.delete();
-            return;
-        }
         if (MobOverlayCull.isOverlayHiddenByFog()) return;
 
         MOB_OVERLAY_SCAN.update(
