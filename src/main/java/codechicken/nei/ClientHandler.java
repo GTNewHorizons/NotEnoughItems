@@ -53,6 +53,7 @@ import codechicken.nei.api.ItemInfo;
 import codechicken.nei.bookmark.tree.GuiCraftingTree;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.GuiRecipeOptions;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.RecipeHandlerRef;
@@ -464,6 +465,7 @@ public class ClientHandler {
             RecipeHandlerRef.clearCache();
             ItemPanels.itemPanel.craftablesPanel.clearGuiReferences();
             DebugHandlerWidget.instance.clearGuiReferences();
+            GuiRecipeOptions.clearGuiReferences();
             NEIController.manager = null;
         }
     }

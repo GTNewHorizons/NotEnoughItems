@@ -31,6 +31,12 @@ public class GuiRecipeOptions extends WidgetContainer {
         registeredButtons.add(button);
     }
 
+    public static void clearGuiReferences() {
+        for (final RecipeOptionButton button : registeredButtons) {
+            button.unbind();
+        }
+    }
+
     public static void invalidate() {
         version++;
     }

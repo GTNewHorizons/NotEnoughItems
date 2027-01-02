@@ -35,6 +35,10 @@ public abstract class RecipeOptionButton extends Button {
         this.available = isAvailable(gui);
     }
 
+    void unbind() {
+        this.gui = null;
+    }
+
     @Override
     public final boolean isVisible() {
         return this.available;
